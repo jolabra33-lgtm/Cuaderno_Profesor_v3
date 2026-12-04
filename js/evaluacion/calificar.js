@@ -7,7 +7,7 @@
 function renderCalificar(grupo){
   const c=document.getElementById("tabContent");
   const acts=actsTrim(grupo);
-  if(!acts.length){ c.innerHTML='<div class="card"><h2>Calificar</h2><p style="color:var(--mut);font-size:14px">Crea antes alguna actividad en este periodo.</p></div>'; return; }
+  if(!acts.length){ c.innerHTML=`<div class="card"><h2>Calificar</h2><p style="color:var(--mut);font-size:14px">No hay actividades en la ${TRIMESTRES[state.ui.trim]}. Créalas en Actividades (o cámbiales la evaluación allí).</p>${avisoEvaluacionSdaHTML(grupo,state.ui.trim)}</div>`; return; }
   if(!grupo.alumnos.length){ c.innerHTML='<div class="card"><h2>Calificar</h2><p style="color:var(--mut);font-size:14px">Añade antes alumnado.</p></div>'; return; }
   if(!acts.find(a=>a.id===state.ui.calAct)) state.ui.calAct=acts[0].id;
   const act=acts.find(a=>a.id===state.ui.calAct);

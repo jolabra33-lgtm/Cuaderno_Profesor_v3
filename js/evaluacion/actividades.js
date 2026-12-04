@@ -4,6 +4,54 @@
    ============================================================================ */
 
 /* ---------- Actividades ---------- */
+/* ---------- Evaluación (1ª, 2ª, 3ª) de cada actividad ----------
+   Cada actividad pertenece a una evaluación (act.trimestre: 0, 1 o 2) y se puede cambiar en cualquier momento
+   (lista de Actividades, formulario, cabecera del examen en el Corrector); sus notas van con ella.
+   Lo que se trae de la Programación entra en la evaluación de su Situación de Aprendizaje (la primera, si
+   tiene varias), no en la que esté elegida arriba. Si una actividad está en otra evaluación que su SdA,
+   se avisa (salvo que se haya dicho «Dejarla así»: act.evalFija). */
+function trimDeProgAct(prog,progAct){
+  if(!prog||!progAct) return null;
+  const t=(progAct.sdaIds||[]).map(sid=>((prog.sdas||[]).find(s=>s.id===sid)||{}).trimestre).filter(x=>typeof x==="number"&&TRIMESTRES[x]);
+  return t.length? Math.min(...t) : null;
+}
+function trimProgDeActividad(grupo,act){
+  if(!act||!act.progActId) return null;
+  const prog=progDeGrupo(grupo), pa=prog&&(prog.actividades||[]).find(x=>x.id===act.progActId);
+  return trimDeProgAct(prog,pa);
+}
+function selEvaluacionActHTML(act,extra){
+  return `<select class="in sel-eval-act" aria-label="Evaluación de ${esc(act.nombre)}" title="Evaluación a la que pertenece (sus notas van con ella)" onchange="cambiarEvaluacionActividad('${act.id}',this.value)" ${extra||""}>
+    ${TRIMESTRES.map((t,i)=>`<option value="${i}" ${act.trimestre===i?"selected":""}>${t}</option>`).join("")}</select>`;
+}
+window.cambiarEvaluacionActividad=(actId,t)=>{
+  const grupo=grupoActual(), a=grupo&&grupo.actividades.find(x=>x.id===actId); t=Number(t);
+  if(!a||!TRIMESTRES[t]||a.trimestre===t) return;
+  a.trimestre=t; delete a.evalFija;
+  save(); render();
+  mostrarToast(`✓ «${a.nombre}» pasa a la ${TRIMESTRES[t]}${t!==state.ui.trim?" (cambia el periodo de arriba para verla)":""}`);
+};
+window.dejarEvaluacionActividad=actId=>{
+  const grupo=grupoActual(), a=grupo&&grupo.actividades.find(x=>x.id===actId); if(!a) return;
+  a.evalFija=true; save(); render();
+};
+/* Actividades que están en otra evaluación que su Situación de Aprendizaje de la Programación.
+   soloHacia: solo las que deberían estar en esa evaluación. */
+function avisoEvaluacionSdaHTML(grupo,soloHacia){
+  const prog=progDeGrupo(grupo); if(!prog) return "";
+  const malas=grupo.actividades.filter(a=>!a.recupera&&!a.evalFija).map(a=>({a,t:trimProgDeActividad(grupo,a)}))
+    .filter(x=>x.t!=null&&x.t!==x.a.trimestre&&(soloHacia==null||x.t===soloHacia));
+  if(!malas.length) return "";
+  const sdaDe=a=>{ const pa=prog.actividades.find(x=>x.id===a.progActId), s=pa&&(prog.sdas||[]).find(x=>(pa.sdaIds||[]).includes(x.id)); return s? s.titulo||"" : ""; };
+  return `<div class="alert-box" style="margin-bottom:12px" role="status">
+    <strong>⚠ ${malas.length===1?"Esta actividad está":"Estas actividades están"} en otra evaluación que su situación de aprendizaje</strong>
+    ${malas.map(({a,t})=>`<div class="flex" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+      <span style="font-size:13.5px">«${esc(a.nombre)}» está en la <strong>${TRIMESTRES[a.trimestre]}</strong>, pero su SdA${sdaDe(a)?` («${esc(sdaDe(a))}»)`:""} es de la <strong>${TRIMESTRES[t]}</strong>.</span>
+      <span class="flex" style="gap:6px"><button class="btn small" onclick="cambiarEvaluacionActividad('${a.id}',${t})">Mover a la ${TRIMESTRES[t]}</button><button class="ghost small" style="border:1px solid var(--line)" title="No volver a avisar de esta actividad" onclick="dejarEvaluacionActividad('${a.id}')">Dejarla así</button></span>
+    </div>`).join("")}
+  </div>`;
+}
+
 function renderActividades(grupo){
   const idx=catIndex(grupo.catalogoKey);
   const f=state.ui.form;
@@ -17,9 +65,11 @@ function renderActividades(grupo){
   const formularioLibreHTML=`
   <div class="card">
     <h2>${editando?"Editar actividad":"Nueva actividad de evaluación"}</h2>
-    <p class="sub">${editando?"Modifica los datos y guarda los cambios.":`Se crea en ${TRIMESTRES[state.ui.trim]}.`} Marca uno o varios criterios; cada uno con su peso dentro de la actividad. El bloque decide en qué cuenta para la nota cuantitativa.</p>
+    <p class="sub">${editando?"Modifica los datos y guarda los cambios.":"Elige su evaluación."} Marca uno o varios criterios; cada uno con su peso dentro de la actividad. El bloque decide en qué cuenta para la nota cuantitativa.</p>
     <div class="grid" style="margin-bottom:14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr))">
       <input class="in" id="fN" placeholder="Nombre de la actividad" value="${esc(f.nombre)}">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--mut)">Evaluación
+        <select class="in" id="fTrim" style="flex:1" onchange="state.ui.form.trimestre=Number(this.value);save()">${TRIMESTRES.map((t,i)=>`<option value="${i}" ${(f.trimestre??state.ui.trim)===i?"selected":""}>${t}</option>`).join("")}</select></label>
       ${prog?"":`<input class="in" id="fSdA" placeholder="Situación de Aprendizaje (opcional, ej. SdA 1)" value="${esc(f.sda||'')}">`}
     </div>
     <div class="grid" style="margin-bottom:14px">
@@ -78,6 +128,7 @@ function renderActividades(grupo){
   c.innerHTML=(editando||!prog?formularioLibreHTML:selectorProgramacionHTML)+`
   <div class="card">
     <h2>Actividades de ${TRIMESTRES[state.ui.trim]}</h2>
+    ${avisoEvaluacionSdaHTML(grupo)}
     ${actsTrim(grupo).length>1?`<p class="sub" style="margin:4px 0 0">Ordénalas a tu gusto: arrastra una actividad por ⠿ o usa ▲▼. El orden se usa también en Calificar, Resultados e informes.</p>`:""}
     ${actsTrim(grupo).length? `<div class="grid" style="margin-top:8px">${actsTrim(grupo).map((a,iAct,lista)=>{
       const b=grupo.bloques.find(x=>x.id===a.bloqueId);
@@ -95,6 +146,7 @@ function renderActividades(grupo){
           <div style="flex:1;min-width:0">
             <div style="font-size:14.5px;font-weight:500">${esc(a.nombre)} ${a.sda ? `<span class="badge" style="vertical-align:middle;margin-left:6px">${esc(a.sda)}</span>` : ''}</div>
             <div style="font-size:12.5px;color:var(--mut);margin-top:2px">${a.tipo} · ${b?esc(b.label):""} · ${tipoDesc}</div>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);margin-top:4px">Evaluación ${selEvaluacionActHTML(a,'style="font-size:13px;padding:3px 6px"')}</label>
             ${a.recupera?`<div style="font-size:12.5px;margin-top:2px;color:var(--accent-texto,#7d5a12);font-weight:600">🔁 ${recResumenTexto(grupo,a)}</div>`:`<div style="font-size:12.5px;color:var(--mut);margin-top:2px">Peso dentro del bloque: ${pctEnBloque} %${(a.pesoBloque==null||a.pesoBloque==="")?" (automático)":""}</div>`}
             ${!a.recupera && recuperacionesDe(grupo,a.id).length?`<div style="font-size:12.5px;color:var(--mut);margin-top:2px">🔁 Tiene recuperación: ${recuperacionesDe(grupo,a.id).map(r=>esc(r.nombre)).join(", ")}</div>`:""}
             ${cxAvisoCriteriosBadgeHTML(grupo,a)}
@@ -137,7 +189,7 @@ window.toggleCrit=cid=>{ const L=state.ui.form.links; const i=L.findIndex(x=>x.c
   if(i>=0) L.splice(i,1); else L.push({critId:cid,peso:100}); save(); render(); };
 window.setLinkPeso=(cid,v)=>{ const l=state.ui.form.links.find(x=>x.critId===cid); if(l){ l.peso=v; save(); } };
 window.editarActividad=id=>{ const grupo=grupoActual(); const a=grupo.actividades.find(x=>x.id===id); if(!a) return;
-  state.ui.form={editId:id,nombre:a.nombre,tipo:a.tipo,esExamen:a.esExamen,bloqueId:a.bloqueId,pesoBloque:a.pesoBloque??"",links:a.criterios.map(l=>({...l})),sda:a.sda||""};
+  state.ui.form={editId:id,nombre:a.nombre,tipo:a.tipo,esExamen:a.esExamen,bloqueId:a.bloqueId,pesoBloque:a.pesoBloque??"",links:a.criterios.map(l=>({...l})),sda:a.sda||"",trimestre:a.trimestre};
   save(); render(); window.scrollTo(0,0); };
 window.cancelarEdicionActividad=()=>{ state.ui.form={editId:null,nombre:"",tipo:TIPOS[0],esExamen:false,bloqueId:"",pesoBloque:"",links:[],sda:""}; save(); render(); };
 window.actActualizarSelectorActividad=()=>{
@@ -160,9 +212,11 @@ window.actAnadirDesdeProgramacion=()=>{
   if(!progAct){ mostrarAviso("Esa actividad ya no existe en la Programación."); return; }
   if(!(progAct.nombre||"").trim()){ mostrarAviso("Esa actividad todavía no tiene nombre en la Programación — complétalo allí antes de añadirla aquí."); return; }
   if(!(progAct.criterios||[]).length){ mostrarAviso("Esa actividad todavía no tiene criterios marcados en la Programación — márcalos allí antes de añadirla aquí."); return; }
-  const act=progCrearActividadEnGrupo(grupo,progAct,state.ui.trim);
+  const tSda=trimDeProgAct(prog,progAct), trim=tSda!=null? tSda : state.ui.trim;
+  const act=progCrearActividadEnGrupo(grupo,progAct,trim);
   save(); render();
-  mostrarToast(act.rubrica? "✓ Examen añadido con rúbrica — ábrelo en el Corrector para ajustarla" : "✓ Actividad añadida — "+progAct.nombre);
+  const donde=trim!==state.ui.trim? ` en la ${TRIMESTRES[trim]} (la de su situación de aprendizaje; cambia el periodo de arriba para verla)` : "";
+  mostrarToast(act.rubrica? `✓ Examen añadido con rúbrica${donde} — ábrelo en el Corrector para ajustarla` : `✓ Actividad añadida${donde} — ${progAct.nombre}`);
 };
 /* Orden manual de las actividades de un trimestre: se reordenan dentro de
    grupo.actividades ocupando los mismos huecos que ya tenían las de ese
@@ -303,6 +357,7 @@ window.saveActividad=()=>{ const grupo=grupoActual(); const f=state.ui.form;
     const a=grupo.actividades.find(x=>x.id===f.editId);
     if(a){
       a.nombre=f.nombre.trim(); a.tipo=f.tipo; a.bloqueId=f.bloqueId; a.esExamen=f.esExamen; a.criterios=criterios; a.pesoBloque=pesoBloque; a.sda=sdaStr;
+      if(TRIMESTRES[f.trimestre]&&a.trimestre!==f.trimestre){ a.trimestre=f.trimestre; delete a.evalFija; }
       const keep=new Set(criterios.map(l=>l.critId));
       for(const alId in grupo.notas){
         const n=grupo.notas[alId]?.[a.id]; if(!n) continue;
@@ -310,7 +365,7 @@ window.saveActividad=()=>{ const grupo=grupoActual(); const f=state.ui.form;
       }
     }
   }else{
-    grupo.actividades.push({id:uid(),trimestre:state.ui.trim,nombre:f.nombre.trim(),tipo:f.tipo,bloqueId:f.bloqueId,esExamen:f.esExamen,pesoBloque,criterios,sda:sdaStr});
+    grupo.actividades.push({id:uid(),trimestre:TRIMESTRES[f.trimestre]?f.trimestre:state.ui.trim,nombre:f.nombre.trim(),tipo:f.tipo,bloqueId:f.bloqueId,esExamen:f.esExamen,pesoBloque,criterios,sda:sdaStr});
   }
   state.ui.form={editId:null,nombre:"",tipo:TIPOS[0],esExamen:false,bloqueId:"",pesoBloque:"",links:[],sda:""}; save(); render(); };
 window.delActividad=async id=>{ const grupo=grupoActual(); const a=grupo.actividades.find(x=>x.id===id); if(!a) return;

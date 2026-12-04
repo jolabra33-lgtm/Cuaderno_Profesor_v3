@@ -69,6 +69,7 @@ function renderCorEditor(grupo){
       <div class="flex">
         <select class="in" id="cxBloque" aria-label="Bloque de calificación">${grupo.bloques.map(b=>`<option value="${b.id}" ${b.id===act.bloqueId?"selected":""}>${esc(b.label)}</option>`).join("")}</select>
         <input class="in" id="cxSda" placeholder="SdA (opcional)" value="${esc(act.sda||'')}" style="width:160px">
+        ${selEvaluacionActHTML(act)}
         <button class="ghost" style="border:1px solid var(--line)" onclick="cxIrLista()">← Exámenes</button>
       </div>
     </div>

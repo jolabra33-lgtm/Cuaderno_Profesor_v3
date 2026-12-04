@@ -140,7 +140,7 @@ function cxPendientesHTML(grupo){
   const prog=progDeGrupo(grupo);
   const deProg=prog? (prog.actividades||[]).filter(pa=>pa.esExamen && (pa.nombre||"").trim() && !progActividadesEnGrupo(grupo,pa).length) : [];
   if(!sinRub.length && !deProg.length) return "";
-  const trimDe=pa=>{ const t=(pa.sdaIds||[]).map(sid=>(prog.sdas.find(s=>s.id===sid)||{}).trimestre).filter(x=>typeof x==="number"&&TRIMESTRES[x]); return t.length?Math.min(...t):null; };
+  const trimDe=pa=>trimDeProgAct(prog,pa);
   return `<div class="card">
     <h2 style="font-size:15px">Exámenes sin rúbrica</h2>
     <p class="sub" style="margin:0 0 8px">Al añadirles rúbrica se crea una inicial con un ítem por cada criterio marcado (o la que tengas guardada en la Programación), lista para ajustar.</p>
@@ -151,7 +151,7 @@ function cxPendientesHTML(grupo){
       </div>`).join("")}
       ${deProg.map(pa=>{ const t=trimDe(pa); return `<div class="row" style="justify-content:space-between;border:1px dashed var(--line);border-radius:8px;padding:8px 12px">
         <span style="font-size:14px">${esc(pa.nombre)} <span style="font-size:12.5px;color:var(--mut)">· en la Programación${t!=null?" ("+TRIMESTRES[t]+")":""}, aún no traído a este grupo${(pa.rubrica||[]).length?" · con rúbrica guardada":""}</span></span>
-        <button class="btn small" title="Lo añade a Evaluación por Competencias en ${TRIMESTRES[state.ui.trim]}, ya con rúbrica" onclick="cxTraerDeProgramacion('${pa.id}')">+ Traer a ${TRIMESTRES[state.ui.trim].replace("ª evaluación","ª ev.")} con rúbrica</button>
+        <button class="btn small" title="Lo añade a Evaluación por Competencias en ${TRIMESTRES[t!=null?t:state.ui.trim]}, ya con rúbrica" onclick="cxTraerDeProgramacion('${pa.id}')">+ Traer a ${TRIMESTRES[t!=null?t:state.ui.trim].replace("ª evaluación","ª ev.")} con rúbrica</button>
       </div>`; }).join("")}
     </div>
   </div>`;
@@ -162,7 +162,8 @@ window.cxTraerDeProgramacion=async progActId=>{
   if(!(pa.criterios||[]).length && !(pa.rubrica||[]).length){
     if(!await confirmar(`«${pa.nombre}» todavía no tiene criterios marcados en la Programación, así que la rúbrica empezará en blanco y no contará para las competencias hasta que vincules sus ítems a criterios.\n\n¿Continuar?`)) return;
   }
-  const act=progCrearActividadEnGrupo(grupo,pa,state.ui.trim);
+  const tSda=trimDeProgAct(prog,pa);
+  const act=progCrearActividadEnGrupo(grupo,pa,tSda!=null?tSda:state.ui.trim);
   cxAbrirEditor(grupo,act);
   mostrarToast("✓ Examen añadido con rúbrica — ajústala y corrige desde aquí");
 };
