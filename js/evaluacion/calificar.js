@@ -22,13 +22,19 @@ function renderCalificar(grupo){
       ${grupo.alumnos.map(al=>{
         const vc=act.esExamen? grupo.notasCuant?.[al.id]?.[act.id] : null;
         return `
-        <div class="cal-tarjeta">
+        <div class="cal-tarjeta${_calSelDe(act.id).has(al.id)?" cal-elegida":""}">
           <div class="cal-cab">
+            <input type="checkbox" class="cal-sel" data-al="${al.id}" ${_calSelDe(act.id).has(al.id)?"checked":""} onchange="calSelUno('${al.id}',this.checked)" aria-label="Seleccionar a ${esc(al.nombre)} para calificar a la vez">
             <div class="cal-nombre">${esc(al.nombre)}${neseBadgeHTML(al)}${marcaBadgeHTML(grupo,al.id,act.id)}${extraBadgeHTML(grupo,al.id,act)}</div>
             ${act.esExamen?`<label class="cal-cuant" title="Nota cuantitativa del examen: es la que cuenta para la nota numérica">Nota
               <input class="in" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" data-cal-col="cuant" data-cal-al="${al.id}" placeholder="0–10" value="${vc==null?"":String(vc).replace(".",",")}" onchange="setNotaCuantExamen('${al.id}','${act.id}',this.value)"></label>`:""}
             <div class="cal-marcas">${marcaBotonesHTML(grupo,al.id,act.id)}</div>
           </div>
+          ${act.criterios.length>1?(()=>{ const comun=_calNotaComun(grupo,act,al.id);
+            return `<div class="cal-crit cal-todos" title="La misma valoración en los ${act.criterios.length} criterios de la actividad">
+              <span class="cal-crit-id">Todos</span>
+              <div class="cal-chips">${ESCALA.map(o=>`<button class="chip ${comun===o.v?"on":""}" onclick="setNotaTodos('${al.id}','${act.id}','${comun===o.v?"borrar":o.v}')">${o.etq} (${String(o.v).replace('.',',')})</button>`).join("")}</div>
+            </div>`; })():""}
           ${act.criterios.map(l=>{
             const val=grupo.notas?.[al.id]?.[act.id]?.[l.critId];
             return `<div class="cal-crit">
@@ -41,8 +47,10 @@ function renderCalificar(grupo){
     htmlEditor = `<div style="overflow-x:auto"><table>
       <thead>
         <tr>
+          <th style="width:34px"><input type="checkbox" class="cal-sel-todos" ${grupo.alumnos.length&&grupo.alumnos.every(al=>_calSelDe(act.id).has(al.id))?"checked":""} onchange="calSelTodos(this.checked)" aria-label="Seleccionar a todo el grupo para calificar a la vez" title="Seleccionar a todos"></th>
           <th>Alumno/a</th>
           <th title="NP: no presentado (cuenta 0) · Exento: no cuenta">Marca</th>
+          ${act.criterios.length>1?`<th style="min-width:110px" title="La misma valoración en los ${act.criterios.length} criterios de la actividad">Todos</th>`:""}
           ${act.esExamen?`<th style="min-width:150px">Nota cuantitativa <button class="ghost small" title="Llenar vacíos" onclick="massFillCuantExamen('${act.id}')">⚡</button><button class="ghost small" title="Pegar una columna de notas (desde Excel, Sheets…)" onclick="calPegarColumna('${act.id}','cuant')">📋</button></th>`:""}
           ${act.criterios.map(l=>`<th style="min-width:120px">${critLinkHTML(grupo.catalogoKey,l.critId)} <button class="ghost small" title="Llenar vacíos a todos en este criterio" onclick="massFill('${act.id}','${l.critId}')">⚡</button><button class="ghost small" title="Pegar una columna de valores (10, 7,5, 5, 0)" onclick="calPegarColumna('${act.id}','${l.critId}')">📋</button></th>`).join("")}
         </tr>
@@ -50,11 +58,18 @@ function renderCalificar(grupo){
       <tbody>
         ${grupo.alumnos.map(al=>{
           const vc=act.esExamen? grupo.notasCuant?.[al.id]?.[act.id] : null;
-          return `<tr>
+          return `<tr class="${_calSelDe(act.id).has(al.id)?"cal-elegida":""}">
+          <td><input type="checkbox" class="cal-sel" data-al="${al.id}" ${_calSelDe(act.id).has(al.id)?"checked":""} onchange="calSelUno('${al.id}',this.checked)" aria-label="Seleccionar a ${esc(al.nombre)} para calificar a la vez"></td>
           <td style="font-weight:500">${esc(al.nombre)}${neseBadgeHTML(al)}${extraBadgeHTML(grupo,al.id,act)}</td>
           <td><select class="in" style="font-size:14px;padding:5px 6px" onchange="setMarca('${al.id}','${act.id}',this.value)">
             <option value="">—</option><option value="NP" ${marcaDe(grupo,al.id,act.id)==="NP"?"selected":""}>NP</option><option value="EX" ${marcaDe(grupo,al.id,act.id)==="EX"?"selected":""}>Exento</option>
           </select></td>
+          ${act.criterios.length>1?(()=>{ const comun=_calNotaComun(grupo,act,al.id);
+            return `<td><select class="in" data-cal-col="todos" data-cal-al="${al.id}" style="width:100%;max-width:120px;font-size:16px;padding:6px 8px" aria-label="Misma valoración en todos los criterios: ${esc(al.nombre)}" onchange="setNotaTodos('${al.id}','${act.id}',this.value)">
+                <option value="">${comun===null?"-":"·"}</option>
+                ${ESCALA.map(o=>`<option value="${o.v}" ${comun===o.v?"selected":""}>${o.v}</option>`).join("")}
+                <option value="borrar">✕ Borrar</option>
+              </select></td>`; })():""}
           ${act.esExamen?`<td><input type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" data-cal-col="cuant" data-cal-al="${al.id}" class="in miniw" style="width:80px" value="${vc==null?"":String(vc).replace(".",",")}" onchange="setNotaCuantExamen('${al.id}','${act.id}',this.value)"></td>`:""}
           ${act.criterios.map(l=>{
              const val=grupo.notas?.[al.id]?.[act.id]?.[l.critId];
@@ -86,7 +101,9 @@ function renderCalificar(grupo){
       ${act.recupera?"":`<button class="ghost" style="border:1px solid var(--line)" title="Sumar puntos a la nota de esta actividad (p. ej. +0,5 por presentarse voluntario/a)" onclick="abrirExtrasActividad('${act.id}')">➕ Puntos extra</button>`}
     </div>
     ${act.recupera?`<div class="alert-box" style="margin-bottom:12px">🔁 ${recResumenTexto(grupo,act)} Deja en blanco a quien no se presente.</div>`:""}
+    <p class="sub" style="margin:-6px 0 10px;font-size:12.5px">${act.criterios.length>1?"<strong>Todos</strong> pone la misma valoración en los "+act.criterios.length+" criterios de la actividad. ":""}Marca la casilla de varios alumnos/as para calificarlos a la vez.</p>
     ${htmlEditor}
+    <div id="calMasa" class="cal-masa" role="region" aria-label="Calificar a la vez al alumnado seleccionado" ${_calSelDe(act.id).size?"":"hidden"}>${_calMasaHTML(grupo,act)}</div>
   </div>`;
   document.getElementById("calSel").addEventListener("change",e=>{ state.ui.calAct=e.target.value; save(); render(); });
   calActivarNavegacion(c, act.id);
@@ -187,6 +204,76 @@ window.setNota=(alId,actId,cid,v,rerender)=>{
   if(n!==null) quitarMarcaSiHay(grupo,alId,actId);
   save(); if(rerender) render();
 };
+/* ---------- Calificar de una vez: todos los criterios y varios alumnos/as ----------
+   «Todos» pone la misma valoración en todos los criterios de la actividad a un alumno/a.
+   La selección (casillas) es solo de esta pantalla y de esta actividad: no se guarda. */
+let _calSel={act:"",ids:new Set()};
+function _calSelDe(actId){ if(_calSel.act!==actId) _calSel={act:actId,ids:new Set()}; return _calSel.ids; }
+// Valoración que tienen todos los criterios a la vez (o null si no la hay).
+function _calNotaComun(grupo,act,alId){
+  const o=grupo.notas?.[alId]?.[act.id]||{}, vs=act.criterios.map(l=>o[l.critId]);
+  return vs.length&&vs.every(v=>v!=null&&v!==""&&v===vs[0])? vs[0] : null;
+}
+// Pone (o borra, con n=null) la misma nota en los criterios indicados (todos, si no se dicen).
+function _calPonerCriterios(grupo,act,alIds,n,critIds){
+  const crits=critIds||act.criterios.map(l=>l.critId);
+  alIds.forEach(alId=>{
+    grupo.notas[alId]=grupo.notas[alId]||{}; const o=grupo.notas[alId][act.id]=grupo.notas[alId][act.id]||{};
+    crits.forEach(c=>{ if(n===null) delete o[c]; else o[c]=n; });
+    if(n!==null) quitarMarcaSiHay(grupo,alId,act.id);
+  });
+}
+window.setNotaTodos=(alId,actId,v)=>{
+  if(v==="") return;
+  const grupo=grupoActual(), act=grupo&&grupo.actividades.find(a=>a.id===actId); if(!act) return;
+  const n=v==="borrar"? null : parseNotaTexto(v);
+  if(n===undefined){ mostrarAviso("La nota debe ser un número entre 0 y 10."); render(); return; }
+  _calPonerCriterios(grupo,act,[alId],n);
+  save(); render();
+};
+function _calMasaHTML(grupo,act){
+  const sel=_calSelDe(act.id), n=sel.size;
+  if(!n) return "";
+  return `<strong>${n} seleccionado${n===1?"":"s"}</strong>
+    <label>Valoración <select class="in" id="calMasaNota">${ESCALA.map(o=>`<option value="${o.v}">${o.v} · ${o.etq}</option>`).join("")}<option value="otra">Otra nota…</option><option value="borrar">✕ Borrar</option></select></label>
+    <label>en <select class="in" id="calMasaDonde">${act.criterios.length>1?`<option value="__todos">Todos los criterios</option>`:""}${act.criterios.map(l=>`<option value="${esc(l.critId)}">Criterio ${esc(l.critId)}</option>`).join("")}${act.esExamen?`<option value="__cuant">Nota del examen</option>`:""}</select></label>
+    <button class="btn small" onclick="calMasaAplicar()">Aplicar</button>
+    <span class="cal-masa-sep"></span>
+    <button class="ghost small" onclick="calMasaMarca('NP')" title="No presentado: cuenta como 0">NP</button>
+    <button class="ghost small" onclick="calMasaMarca('EX')" title="Exento: no cuenta para ellos">Exento</button>
+    <button class="ghost small" onclick="calSelTodos(false)">Quitar selección</button>`;
+}
+function _calPintarMasa(){
+  const grupo=grupoActual(), act=grupo&&grupo.actividades.find(a=>a.id===state.ui.calAct), box=document.getElementById("calMasa");
+  if(!act||!box) return;
+  const sel=_calSelDe(act.id);
+  box.hidden=!sel.size; box.innerHTML=_calMasaHTML(grupo,act);
+  document.querySelectorAll("#tabContent .cal-sel").forEach(cb=>{ const on=sel.has(cb.dataset.al); cb.checked=on; cb.closest("tr,.cal-tarjeta")?.classList.toggle("cal-elegida",on); });
+  const todos=document.querySelector("#tabContent .cal-sel-todos"); if(todos) todos.checked=grupo.alumnos.length>0&&grupo.alumnos.every(al=>sel.has(al.id));
+}
+window.calSelUno=(alId,on)=>{ const sel=_calSelDe(state.ui.calAct); if(on) sel.add(alId); else sel.delete(alId); _calPintarMasa(); };
+window.calSelTodos=on=>{ const grupo=grupoActual(), sel=_calSelDe(state.ui.calAct); sel.clear(); if(on&&grupo) grupo.alumnos.forEach(al=>sel.add(al.id)); _calPintarMasa(); };
+window.calMasaAplicar=async()=>{
+  const grupo=grupoActual(), act=grupo&&grupo.actividades.find(a=>a.id===state.ui.calAct); if(!act) return;
+  const ids=grupo.alumnos.map(al=>al.id).filter(id=>_calSelDe(act.id).has(id)); if(!ids.length) return;
+  let v=document.getElementById("calMasaNota").value; const donde=document.getElementById("calMasaDonde").value;
+  if(v==="otra"){ v=await pedirTexto(donde==="__cuant"?"Nota del examen (0-10; vale la coma):":"Nota (0-10; vale la coma):"); if(v===null||!String(v).trim()) return; }
+  const n=v==="borrar"? null : parseNotaTexto(v);
+  if(n===undefined){ mostrarAviso("La nota debe ser un número entre 0 y 10."); return; }
+  if(donde==="__cuant"){
+    ids.forEach(id=>{ grupo.notasCuant[id]=grupo.notasCuant[id]||{}; if(n===null) delete grupo.notasCuant[id][act.id]; else { grupo.notasCuant[id][act.id]=n; quitarMarcaSiHay(grupo,id,act.id); } });
+  } else _calPonerCriterios(grupo,act,ids,n,donde==="__todos"? null : [donde]);
+  save(); render();
+  const que=donde==="__cuant"?"la nota del examen":donde==="__todos"?"todos los criterios":"el criterio "+donde;
+  mostrarToast(n===null?`✓ Borrado en ${que} a ${ids.length} alumno${ids.length===1?"":"s"}`:`✓ ${String(n).replace(".",",")} en ${que} a ${ids.length} alumno${ids.length===1?"":"s"}`);
+};
+window.calMasaMarca=tipo=>{
+  const grupo=grupoActual(), act=grupo&&grupo.actividades.find(a=>a.id===state.ui.calAct); if(!act) return;
+  const ids=grupo.alumnos.map(al=>al.id).filter(id=>_calSelDe(act.id).has(id)); if(!ids.length) return;
+  ids.forEach(id=>_marcarAlumno(grupo,act,id,tipo));
+  save(); render();
+  mostrarToast(`✓ ${tipo==="NP"?"NP":"Exento"} a ${ids.length} alumno${ids.length===1?"":"s"}`);
+};
 window.setNotaCuantExamen=(alId,actId,v,rerender)=>{
   const grupo=grupoActual();
   grupo.notasCuant[alId]=grupo.notasCuant[alId]||{};
@@ -243,6 +330,11 @@ function marcaBotonesHTML(grupo,alId,actId){
 window.setMarca=(alId,actId,tipo)=>{
   const grupo=grupoActual(); if(!grupo) return;
   const act=grupo.actividades.find(a=>a.id===actId); if(!act) return;
+  _marcarAlumno(grupo,act,alId,tipo);
+  save(); render();
+};
+function _marcarAlumno(grupo,act,alId,tipo){
+  const actId=act.id;
   if(!grupo.marcas) grupo.marcas={};
   grupo.marcas[alId]=grupo.marcas[alId]||{};
   const previa=grupo.marcas[alId][actId]||"";
@@ -258,8 +350,7 @@ window.setMarca=(alId,actId,tipo)=>{
       if(grupo.notasCuant[alId]) delete grupo.notasCuant[alId][actId];
     }
   }
-  save(); render();
-};
+}
 window.setCalView = view => { state.ui.calViewMode = view; save(); render(); };
 window.massFill = async (actId, critId) => {
    { const g=grupoActual(); const a=g&&g.actividades.find(x=>x.id===actId); if(a&&a.recupera){ mostrarAviso("Esta actividad es una recuperación: califica solo a quien se haya presentado (el relleno masivo aprobaría o cambiaría la nota de todo el grupo)."); return; } }

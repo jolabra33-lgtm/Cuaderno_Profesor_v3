@@ -285,15 +285,21 @@ window.cxCargarPlantilla=async()=>{
   if(!pl.length){ mostrarAviso("Todavía no tienes plantillas de rúbrica. Guarda una con «💾 Guardar como plantilla» y podrás usarla en cualquier examen o trabajo de cualquier grupo."); return; }
   const id=await elegirOpcion("📂 Cargar plantilla","¿Qué plantilla quieres usar en esta rúbrica? Sustituye a la rúbrica actual.",pl.map(p=>({value:p.id,label:p.nombre+(cxEsNiveles(p.rubrica)?" · por niveles":" · por puntos")})));
   if(!id) return; const p=pl.find(y=>y.id===id); if(!p) return;
+  await cxPonerPlantillaEnEditor(p);
+};
+/* Pone una plantilla en la rúbrica que se está editando (avisa si ya hay alumnado corregido con ella). */
+async function cxPonerPlantillaEnEditor(p){
+  const x=cxCtxEd(); if(!x||!p) return false;
   const corregidos=x.grupo.alumnos.filter(al=>cxRubricaDe(x.act,al.id)===x.rub && Object.keys(x.grupo.rubricScores?.[al.id]?.[x.act.id]||{}).length).length;
-  if(corregidos && !await confirmar(`Ya hay ${corregidos} alumno${corregidos===1?"":"s"} corregido${corregidos===1?"":"s"} con esta rúbrica. Al cargar la plantilla se perderán esas puntuaciones.\n\n¿Continuar?`,{ok:"Cargar plantilla"})) return;
+  if(corregidos && !await confirmar(`Ya hay ${corregidos} alumno${corregidos===1?"":"s"} corregido${corregidos===1?"":"s"} con esta rúbrica. Al cargar la plantilla se perderán esas puntuaciones.\n\n¿Continuar?`,{ok:"Cargar plantilla"})) return false;
   const nueva=cxClonarRubrica(p.rubrica,x.grupo.catalogoKey), va=cxVarEditando(x.act);
   if(va) va.rubrica=nueva; else { x.act.rubrica=nueva; delete x.act.rubricaSinElegir; }
   cxLimpiarPuntuacionesHuerfanas(x.grupo,x.act);
   state.ui.corItemAbierto="";
   save(); render();
   mostrarToast(`✓ Plantilla «${p.nombre}» cargada`);
-};
+  return true;
+}
 
 /* ---------- Corregir ---------- */
 function cxnCorregirHTML(grupo,rub,sc,alId,actId){
@@ -413,6 +419,7 @@ function cxElegirTipoHTML(grupo,act){
       <button class="btn" onclick="cxElegirTipoInicial('${act.id}','niveles')">▦ Por niveles de logro</button>
       <button class="ghost" style="border:1px solid var(--line)" onclick="cxElegirTipoInicial('${act.id}','puntos')">Por puntos (preguntas e ítems)</button>
       ${hayPl?`<button class="ghost" style="border:1px solid var(--line)" onclick="cxElegirTipoInicial('${act.id}','plantilla')">📂 Desde una plantilla</button>`:""}
+      <button class="ghost" style="border:1px solid var(--line)" title="Trae una rúbrica de un archivo .json (exportada desde el Cuaderno)" onclick="rjImportar('editor')">📥 Importar rúbrica (.json)</button>
     </div>
     <p class="sub" style="margin:8px 0 0;font-size:12px"><strong>Por niveles</strong>: tabla de categorías × niveles (Experto, Avanzado…) que se corrige pinchando casillas; empieza con una categoría por criterio. Si la guardas en la Programación («📌»), los demás grupos la recibirán ya hecha.</p>
   </div>`;

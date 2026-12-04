@@ -135,6 +135,8 @@ function _extraVentana(tipo,clave,focoAlId){
   setTimeout(()=>{
     const fila=focoAlId&&[...div.querySelectorAll("tbody tr")].find(tr=>tr.getAttribute("data-al")===focoAlId);
     if(fila){ fila.style.background="var(--surface-2)"; fila.scrollIntoView({block:"center"}); }
+    // Si ya se está escribiendo en una casilla de la ventana, no se le quita el cursor (lo tecleado iría a otra fila).
+    const a=document.activeElement; if(a&&div.contains(a)&&a.matches("input,select,textarea")) return;
     const x=(fila||div).querySelector("[data-pts]"); if(x) x.focus();
   },30);
 }
