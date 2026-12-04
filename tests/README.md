@@ -62,6 +62,7 @@ Abren la app en un Chromium sin ventana y comprueban que funciona de verdad:
 | `modelo-b` | Modelo B: sigue al general, reparto A/B (lista y plano), rúbrica en el orden del B, enlace de una rúbrica hecha a mano |
 | `que-me-falta` | Avisos de notas a medias y comentarios pendientes |
 | `calificar` | Calificar con Intro y guardado de notas |
+| `calificar-de-una-vez` | «Todos» (misma valoración en todos los criterios, en Tabla y Tarjetas) y selección de varios alumnos/as: todos los criterios, uno, nota del examen con «Otra nota…», NP, seleccionar a todos, quitar selección y deshacer |
 | `corregir-desplegable` | Corregir: puntuación de cada ítem en un desplegable (que crea su lista al ir a usarse: ratón, dedo o teclado) y «No presentado» |
 | `rubrica-resumida` | Imprimir la rúbrica resumida |
 | `rubrica-niveles` | Rúbrica por niveles de logro: crear, corregir pinchando casillas, afinar, cambiar valores y pesos, imprimir, por categoría, plantillas, cambio de tipo y accesibilidad |

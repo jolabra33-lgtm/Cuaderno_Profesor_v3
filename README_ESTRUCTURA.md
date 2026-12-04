@@ -146,7 +146,7 @@ Los bloques de HTML que había entre los scripts (ventanas de historial, asisten
 ## Pruebas (`tests/`)
 
 - `tests/calculo-notas.html`: más de 30 casos del motor de notas, calculados a mano. Se abre en el navegador.
-- `tests/navegador/`: 59 pruebas que abren la app en Chromium y la usan como una persona (Tutoría, apóstrofos,
+- `tests/navegador/`: 65 pruebas que abren la app en Chromium y la usan como una persona (Tutoría, apóstrofos,
   importaciones, dos ventanas, versión del curso, sin conexión, almacenamiento lleno, copia en carpeta, texto hostil,
   curso nuevo, modo proyector, PIN, accesibilidad y contraste, actualización…).
 - `tests/version/`: huella de la versión (`npm run sellar`) y su comprobación.
@@ -208,6 +208,16 @@ Los bloques de HTML que había entre los scripts (ventanas de historial, asisten
   29 pantallas revisadas con axe-core (WCAG 2 A/AA) no dan ningún error (no se ha revisado el contraste de color).
 
 ## Cambios recientes
+
+### Cuaderno · calificar de una vez y barra superior en el iPad instalado (diciembre de 2026)
+
+- **Calificar** (`js/evaluacion/calificar.js`): columna/fila «Todos» (`setNotaTodos`, `_calNotaComun`, `_calPonerCriterios`)
+  y selección de alumnado con barra (`_calSel` solo en memoria, `calSelUno`, `calSelTodos`, `calMasaAplicar`, `calMasaMarca`).
+  `setMarca` usa `_marcarAlumno`, que también marca en bloque. Sin datos nuevos: escribe en `grupo.notas`, `grupo.notasCuant`
+  y `grupo.marcas` como siempre, y cada aplicación es un paso de deshacer (`save`).
+- **iPad/iPhone instalado como app** (barra de estado `black-translucent` + `viewport-fit=cover`): la cabecera y los
+  fondos de las ventanas dejan arriba `env(safe-area-inset-top)` (`css/app.css`; en Tutoría, `viewport-fit=cover` en
+  `tutoria/index.html` y reglas al final de `tutoria/css/tutoria.css`). Fuera de la app vale 0.
 
 ### Tutoría · alumnado siempre en orden alfabético (noviembre de 2026)
 

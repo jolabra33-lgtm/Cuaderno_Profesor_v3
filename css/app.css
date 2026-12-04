@@ -67,6 +67,11 @@
     border-bottom:1px solid rgba(215,180,99,.18);
     position:sticky;top:0;z-index:5;box-shadow:var(--shadow-md);
     backdrop-filter:blur(var(--glass-blur)) saturate(140%);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(140%)}
+  /* Instalada como app en iPad/iPhone (barra de estado «black-translucent» + viewport-fit=cover), la página se
+     dibuja debajo de la hora y la batería: la cabecera y los avisos dejan ese hueco arriba. Fuera de la app,
+     env(safe-area-inset-top) vale 0 y no cambia nada. */
+  header{padding-top:env(safe-area-inset-top)}
+  .modal-overlay{padding-top:max(20px, env(safe-area-inset-top))!important}
   header h1{color:#f7f2e4;letter-spacing:-.02em}
   header .ghost{color:rgba(244,236,216,.92);border-radius:10px}
   header .ghost:hover{background:rgba(215,180,99,.16)}
@@ -527,6 +532,16 @@
   .cal-crit-id{width:40px;flex-shrink:0;font-size:12.5px;color:var(--mut)}
   .cal-chips{display:flex;gap:6px;flex-wrap:wrap}
   .cal-chips .chip{padding:4px 10px;font-size:12.5px}
+  /* Calificar de una vez: fila «Todos» y barra del alumnado seleccionado */
+  .cal-todos{border-bottom:1px dashed var(--line);padding-bottom:6px}
+  .cal-todos .cal-crit-id{font-weight:700;color:var(--ink)}
+  .cal-sel,.cal-sel-todos{width:20px;height:20px;accent-color:var(--accent);cursor:pointer;flex-shrink:0}
+  .cal-elegida,.cal-elegida>td{background:rgba(183,137,58,.10)!important}
+  .cal-masa{position:sticky;bottom:max(8px, env(safe-area-inset-bottom));z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;padding:10px 72px 10px 14px;border-radius:14px;background:var(--card);border:2px solid var(--accent);box-shadow:var(--shadow-md);font-size:14px}
+  .cal-masa[hidden]{display:none}
+  .cal-masa label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px}
+  .cal-masa select{font-size:15px;padding:5px 8px}
+  .cal-masa-sep{flex:1}
 
   body[data-tema="oscuro"] .critlink{color:var(--accent)}
   /* v3 · Asistente «Empezar curso nuevo» */

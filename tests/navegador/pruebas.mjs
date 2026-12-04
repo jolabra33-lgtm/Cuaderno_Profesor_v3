@@ -1826,6 +1826,56 @@ export const PRUEBAS = [
     t.ok(JSON.stringify(notas) === '[7.5,4,null]', 'las notas se guardan', JSON.stringify(notas));
   } },
 
+  { nombre: 'calificar-de-una-vez', descripcion: 'Calificar: misma valoración en todos los criterios de un alumno/a («Todos») y a varios alumnos/as seleccionados a la vez (todos los criterios, uno, nota del examen, NP), con deshacer', async fn(t) {
+    const p = await nuevaPagina(t.contexto);
+    await cuadernoConGrupo(p, t.url, { nombres: ['Abellon Murcia, Alma', 'Artes Garcia, Vicente', 'Balbastre Miñana, Cloe', 'Barreira Polla, Gino'] });
+    await p.evaluate(() => { const g = state.grupos[0], cs = getCatalogo('GeH_1ESO').ces.flatMap(c => c.criterios).slice(0, 4).map(c => ({ critId: c.id, peso: 25 }));
+      g.actividades = [{ id: 'a1', nombre: 'Ficha', trimestre: 0, bloqueId: g.bloques[0].id, criterios: cs },
+        { id: 'e1', nombre: 'Examen', trimestre: 0, bloqueId: g.bloques[0].id, esExamen: true, criterios: cs.slice(0, 2) }];
+      state.ui.appMode = 'competencial'; state.ui.tab = 'calificar'; state.ui.calViewMode = 'table'; state.ui.calAct = 'a1'; save(); render(); });
+    await esperar(400);
+    const notas = act => p.evaluate(act => { const g = state.grupos[0], a = g.actividades.find(x => x.id === act);
+      return g.alumnos.map(al => a.criterios.map(l => g.notas?.[al.id]?.[act]?.[l.critId] ?? '-').join('/') + (g.marcas?.[al.id]?.[act] ? ' ' + g.marcas[al.id][act] : '')); }, act);
+    // «Todos» en la tabla.
+    await p.selectOption('select[data-cal-col="todos"] >> nth=0', '7.5'); await esperar(200);
+    t.ok((await notas('a1'))[0] === '7.5/7.5/7.5/7.5', '«Todos» pone la misma valoración en los cuatro criterios', JSON.stringify(await notas('a1')));
+    t.ok(await p.inputValue('select[data-cal-col="todos"] >> nth=0') === '7.5', 'y la columna «Todos» la muestra');
+    // Varios alumnos/as a la vez.
+    t.ok(await p.isHidden('#calMasa'), 'sin nadie seleccionado no sale la barra');
+    await p.check('.cal-sel >> nth=1'); await p.check('.cal-sel >> nth=2'); await esperar(100);
+    t.ok(/2 seleccionados/.test(await p.textContent('#calMasa')), 'al marcar a dos sale la barra con cuántos hay', await p.textContent('#calMasa'));
+    await p.selectOption('#calMasaNota', '10'); await p.click('#calMasa button:has-text("Aplicar")'); await esperar(200);
+    let n = await notas('a1');
+    t.ok(n[1] === '10/10/10/10' && n[2] === '10/10/10/10' && n[3] === '-/-/-/-' && n[0] === '7.5/7.5/7.5/7.5', 'la valoración va a todos los criterios de los seleccionados y a nadie más', JSON.stringify(n));
+    t.ok(await p.isChecked('.cal-sel >> nth=1') && await p.isChecked('.cal-sel >> nth=2'), 'la selección se mantiene para seguir calificando');
+    const c2 = await p.evaluate(() => state.grupos[0].actividades[0].criterios[1].critId);
+    await p.selectOption('#calMasaNota', '5'); await p.selectOption('#calMasaDonde', c2); await p.click('#calMasa button:has-text("Aplicar")'); await esperar(200);
+    n = await notas('a1');
+    t.ok(n[1] === '10/5/10/10' && n[2] === '10/5/10/10', 'o solo en un criterio', JSON.stringify(n));
+    await p.click('#calMasa button:has-text("NP")'); await esperar(200);
+    n = await notas('a1');
+    t.ok(n[1] === '0/0/0/0 NP' && n[2] === '0/0/0/0 NP', 'NP a los seleccionados', JSON.stringify(n));
+    await p.evaluate(() => deshacer()); await esperar(300);
+    t.ok((await notas('a1'))[1] === '10/5/10/10', 'se puede deshacer', JSON.stringify(await notas('a1')));
+    await p.check('.cal-sel-todos'); await esperar(100);
+    t.ok(/4 seleccionados/.test(await p.textContent('#calMasa')), '«Seleccionar a todos» marca a todo el grupo');
+    await p.click('#calMasa button:has-text("Quitar selección")'); await esperar(100);
+    t.ok(await p.isHidden('#calMasa') && !(await p.isChecked('.cal-sel >> nth=0')), '«Quitar selección» la vacía');
+    // Examen: también la nota del examen, con «Otra nota…».
+    await p.evaluate(() => { state.ui.calAct = 'e1'; save(); render(); }); await esperar(300);
+    await p.check('.cal-sel >> nth=0'); await p.check('.cal-sel >> nth=3'); await esperar(100);
+    await p.selectOption('#calMasaDonde', '__cuant'); await p.selectOption('#calMasaNota', 'otra');
+    await p.click('#calMasa button:has-text("Aplicar")'); await esperar(300);
+    await p.fill('.dlg-box .dlg-in', '6,25'); await p.click('.dlg-box button:has-text("Aceptar")'); await esperar(300);
+    const cu = await p.evaluate(() => { const g = state.grupos[0]; return g.alumnos.map(al => g.notasCuant?.[al.id]?.e1 ?? null); });
+    t.ok(JSON.stringify(cu) === '[6.25,null,null,6.25]', 'en un examen, la nota del examen a los seleccionados (con «Otra nota…»)', JSON.stringify(cu));
+    // Tarjetas: fila «Todos».
+    await p.evaluate(() => { state.ui.calAct = 'a1'; setCalView('cards'); }); await esperar(300);
+    await p.click('.cal-tarjeta >> nth=3 >> .cal-todos button:has-text("Incompleta")'); await esperar(200);
+    t.ok((await notas('a1'))[3] === '5/5/5/5', 'en tarjetas, la fila «Todos» también', JSON.stringify(await notas('a1')));
+    t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
+  } },
+
   { nombre: 'corregir-dos-decimales', descripcion: 'Notas con 2 decimales: el examen corregido con rúbrica, la nota de la evaluación y la final (6,75 y no 6,8)', async fn(t) {
     const p = await nuevaPagina(t.contexto);
     await cuadernoConGrupo(p, t.url);

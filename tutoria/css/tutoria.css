@@ -3021,3 +3021,10 @@ body.sesion-abierta { overflow: hidden; }
 .ses-tabla-pend td:nth-child(2) { text-align: left; font-weight: 400; width: auto; }
 .ses-tabla-pend select, .ses-tabla-pend input:not(.ses-nota) { font: inherit; font-size: 13.5px; padding: 5px 8px; border: 1px solid var(--border2, var(--border)); border-radius: 7px; background: var(--bg); color: var(--text); }
 .ses-tabla-pend input:not(.ses-nota) { width: 100%; }
+
+/* ---- Instalada como app en iPad/iPhone: la barra de estado (hora, batería) queda encima de la página ----
+   Con «black-translucent» y viewport-fit=cover la página empieza debajo de la hora y la batería: la cabecera y
+   las pantallas que ocupan todo dejan ese hueco arriba. Fuera de la app, env(safe-area-inset-top) vale 0. */
+.header { height: calc(62px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+.modal-overlay, .hist-overlay, #fotoGaleriaOverlay, #fotoLightbox, .tdlg-ov { padding-top: max(20px, env(safe-area-inset-top)) !important; }
+#welcomeScreen, .sesion-ov, .tdoc-ov { padding-top: env(safe-area-inset-top); }
