@@ -1938,6 +1938,52 @@ export const PRUEBAS = [
     t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
   } },
 
+  { nombre: 'evaluacion-actividad', descripcion: 'Evaluación de cada actividad: se cambia en la lista, el formulario y el Corrector; lo traído de la Programación va a la evaluación de su SdA; aviso y «Mover» si no coincide (también en Calificar vacío)', async fn(t) {
+    const p = await nuevaPagina(t.contexto);
+    const ids = await cuadernoConGrupo(p, t.url);
+    await p.evaluate(() => { const g = state.grupos[0], crs = getCatalogo('GeH_1ESO').ces[0].criterios.slice(0, 2).map(c => ({ critId: c.id, peso: 50 }));
+      state.programaciones = [{ id: 'pg1', nombre: 'Prog 1º ESO', catalogoKey: 'GeH_1ESO', sdas: [{ id: 's1', titulo: '2.- El relieve', trimestre: 0 }, { id: 's3', titulo: '3.- El desafío del cambio climático', trimestre: 1 }],
+        actividades: [{ id: 'pa1', nombre: 'Ficha sobre las temperaturas', tipo: TIPOS[0], esExamen: false, sdaIds: ['s3'], criterios: crs },
+          { id: 'pa2', nombre: 'Ficha del clima', tipo: TIPOS[0], esExamen: false, sdaIds: ['s3'], criterios: crs },
+          { id: 'pa3', nombre: 'Examen SdA 3', tipo: 'Prueba objetiva / examen', esExamen: true, sdaIds: ['s3'], criterios: crs }] }];
+      g.programacionId = 'pg1';
+      // Como en la copia: traída de la Programación estando en la 1ª evaluación.
+      g.actividades = [{ id: 'a1', nombre: 'Ficha sobre las temperaturas', tipo: TIPOS[0], trimestre: 0, bloqueId: g.bloques[0].id, esExamen: false, progActId: 'pa1', criterios: crs.map(c => ({ ...c })) }];
+      g.notas = { [g.alumnos[0].id]: { a1: { [crs[0].critId]: 10 } } };
+      state.ui.appMode = 'competencial'; state.ui.trim = 1; state.ui.tab = 'calificar'; save(); render(); });
+    await esperar(300);
+    // Calificar de la 2ª: no hay actividades, pero avisa de la que debería estar.
+    t.ok(/«Ficha sobre las temperaturas» está en la 1ª evaluación/.test(await p.textContent('#tabContent')), 'Calificar vacío avisa de la actividad que es de una SdA de esta evaluación');
+    await p.click('#tabContent button:has-text("Mover a la 2ª evaluación")'); await esperar(300);
+    t.ok(await p.evaluate(() => state.grupos[0].actividades[0].trimestre === 1 && !!document.querySelector('#calSel')), 'con «Mover» pasa a la 2ª y ya se puede calificar');
+    t.ok(await p.evaluate(id => state.grupos[0].notas[id].a1 && Object.values(state.grupos[0].notas[id].a1)[0] === 10, ids[0]), 'sus notas van con ella');
+    // Lista de Actividades: selector en cada actividad.
+    await p.evaluate(() => { state.ui.tab = 'actividades'; save(); render(); }); await esperar(200);
+    await p.selectOption('select[aria-label="Evaluación de Ficha sobre las temperaturas"]', '2'); await esperar(200);
+    t.ok(await p.evaluate(() => state.grupos[0].actividades[0].trimestre === 2), 'en Actividades se cambia la evaluación de cada actividad');
+    t.ok(/su SdA \(«3\.- El desafío del cambio climático»\) es de la 2ª evaluación/.test(await p.evaluate(() => { state.ui.trim = 2; render(); return document.getElementById('tabContent').textContent; })), 'si no coincide con su SdA, Actividades lo avisa');
+    await p.click('#tabContent button:has-text("Dejarla así")'); await esperar(200);
+    t.ok(await p.evaluate(() => state.grupos[0].actividades[0].evalFija === true && !/Dejarla así/.test(document.getElementById('tabContent').textContent)), '«Dejarla así» quita el aviso');
+    // Añadir desde la Programación estando en la 1ª: va a la 2ª (la de su SdA).
+    await p.evaluate(() => { state.ui.trim = 0; render(); }); await esperar(200);
+    await p.selectOption('#actElegirSda', 's3'); await esperar(100);
+    await p.selectOption('#actElegirActividad', 'pa2'); await p.click('button:has-text("+ Añadir esta actividad")'); await esperar(300);
+    t.ok(await p.evaluate(() => state.grupos[0].actividades.find(a => a.progActId === 'pa2')?.trimestre === 1), 'lo añadido desde la Programación va a la evaluación de su SdA aunque arriba esté la 1ª');
+    // Formulario (editar): selector de evaluación.
+    await p.evaluate(() => { state.ui.trim = 1; render(); editarActividad(state.grupos[0].actividades.find(a => a.progActId === 'pa2').id); }); await esperar(200);
+    await p.selectOption('#fTrim', '0'); await p.click('#fSave'); await esperar(200);
+    t.ok(await p.evaluate(() => state.grupos[0].actividades.find(a => a.progActId === 'pa2').trimestre === 0), 'al editar una actividad también se cambia su evaluación');
+    // Corrector: «Traer» un examen de la Programación va a su evaluación, y se cambia en la cabecera.
+    await p.evaluate(() => { state.ui.trim = 0; state.ui.appMode = 'corrector'; state.ui.corTab = 'lista'; save(); render(); }); await esperar(300);
+    t.ok(/\+ Traer a 2ª ev\./.test(await p.textContent('#tabContent')), 'en el Corrector, «Traer» propone la evaluación de su SdA');
+    await p.click('#tabContent button:has-text("+ Traer a 2ª ev.")'); await esperar(400);
+    const ex = await p.evaluate(() => state.grupos[0].actividades.find(a => a.progActId === 'pa3'));
+    t.ok(ex && ex.trimestre === 1, 'y lo trae a esa evaluación', JSON.stringify(ex && ex.trimestre));
+    await p.selectOption('select[aria-label="Evaluación de Examen SdA 3"]', '2'); await esperar(300);
+    t.ok(await p.evaluate(() => state.grupos[0].actividades.find(a => a.progActId === 'pa3').trimestre === 2), 'en la cabecera del examen del Corrector también se cambia');
+    t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
+  } },
+
   { nombre: 'corregir-dos-decimales', descripcion: 'Notas con 2 decimales: el examen corregido con rúbrica, la nota de la evaluación y la final (6,75 y no 6,8)', async fn(t) {
     const p = await nuevaPagina(t.contexto);
     await cuadernoConGrupo(p, t.url);
