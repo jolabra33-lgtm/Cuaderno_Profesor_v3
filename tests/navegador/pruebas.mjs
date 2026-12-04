@@ -1876,6 +1876,68 @@ export const PRUEBAS = [
     t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
   } },
 
+  { nombre: 'rubricas-json', descripcion: 'Rúbricas en JSON: importar (la de la exposición oral del repositorio), usarla, editarla, exportarla, reimportarla (nombre repetido), exportar todas, archivos que no valen y texto hostil', async fn(t) {
+    const fs = await import('node:fs/promises');
+    const p = await nuevaPagina(t.contexto);
+    await cuadernoConGrupo(p, t.url);
+    await p.evaluate(() => { state.ui.appMode = 'corrector'; state.ui.corTab = 'crear'; save(); render(); }); await esperar(400);
+    // 1. Importar desde «Nuevo examen».
+    let [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('button:has-text("Importar rúbrica (.json)")')]);
+    await fc.setFiles('rubricas/exposicion-oral-problematica.json'); await esperar(500);
+    const pl = await p.evaluate(() => state.plantillasRubrica.map(x => [x.nombre, cxEsNiveles(x.rubrica), cxItemsFlat(x.rubrica).length, x.id === state.ui.corForm.plantillaId]));
+    t.ok(JSON.stringify(pl) === JSON.stringify([['Exposición oral de una problemática', true, 7, true]]), 'la rúbrica del archivo entra en «Mis plantillas» y queda elegida para el examen nuevo', JSON.stringify(pl));
+    // 2. Usarla.
+    await p.fill('#cxfNombre', 'Exposición oral'); await p.click('#cxfBtn'); await esperar(500);
+    const r = await p.evaluate(() => { const a = state.grupos[0].actividades.find(x => x.id === state.ui.corExamId), it = cxItemsFlat(a.rubrica), niv = cxnNiveles(a.rubrica);
+      return { niv: niv.map(l => l.nombre + l.valor).join(), suma: it.reduce((s, x) => s + x.max, 0), celdas: it.every(x => niv.every(l => (x.celdas[l.id] || '').length > 20)), tab: state.ui.corTab }; });
+    t.ok(r.niv === 'Excelente4,Notable3,Suficiente2,Insuficiente1' && r.suma === 10 && r.celdas && r.tab === 'editor', 'el examen nuevo tiene la rúbrica por niveles con sus pesos (10) y los descriptores de cada casilla', JSON.stringify(r));
+    // 3. Se edita como cualquier rúbrica.
+    const casilla = p.locator('textarea[aria-label="Descriptor de Respuesta a las preguntas en el nivel Notable"]');
+    await casilla.fill('Responde bien a casi todo.'); await casilla.dispatchEvent('change'); await esperar(200);
+    t.ok(await p.evaluate(() => { const a = state.grupos[0].actividades.find(x => x.id === state.ui.corExamId), it = cxItemsFlat(a.rubrica).find(x => x.label === 'Respuesta a las preguntas'); return Object.values(it.celdas).includes('Responde bien a casi todo.'); }), 'la rúbrica importada se puede editar');
+    // 4. Exportar la rúbrica del editor.
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Exportar rúbrica (.json)")')]);
+    const ruta = await dl.path(), exp = JSON.parse(await fs.readFile(ruta, 'utf8'));
+    t.ok(dl.suggestedFilename() === 'rubrica-exposicion-oral.json' && exp.tipo === 'rubrica-cuaderno' && exp.nombre === 'Exposición oral' && exp.rubrica[0].items.length === 7 && JSON.stringify(exp).includes('Responde bien a casi todo.'),
+      'se exporta a un .json con lo editado', dl.suggestedFilename() + ' ' + exp.nombre);
+    // 5. Importarla en el editor y usarla ahora.
+    [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('button:has-text("Importar rúbrica (.json)")')]);
+    await fc.setFiles(ruta); await esperar(300);
+    await p.click('.dlg-box button:has-text("Usarla ahora")'); await esperar(300);
+    t.ok(await p.evaluate(() => state.plantillasRubrica.length === 2 && state.plantillasRubrica[1].nombre === 'Exposición oral'), 'al importar en el editor se guarda también en «Mis plantillas»');
+    // 6. Mismo nombre otra vez: conservar las dos.
+    await p.evaluate(() => { state.ui.corTab = 'crear'; save(); render(); }); await esperar(300);
+    [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('button:has-text("Importar (.json)")')]);
+    await fc.setFiles(ruta); await esperar(300);
+    t.ok(/Ya tienes una plantilla llamada «Exposición oral»/.test(await p.textContent('.dlg-box')), 'con un nombre repetido pregunta qué hacer');
+    await p.click('.dlg-box button:has-text("Conservar las dos")'); await esperar(300);
+    t.ok(JSON.stringify(await p.evaluate(() => state.plantillasRubrica.map(x => x.nombre))) === JSON.stringify(['Exposición oral de una problemática', 'Exposición oral', 'Exposición oral (2)']), 'y puede conservar las dos');
+    // 7. Exportar todas.
+    const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("Exportar todas")')]);
+    const todas = JSON.parse(await fs.readFile(await dl2.path(), 'utf8'));
+    t.ok(todas.tipo === 'plantillas-rubrica' && todas.plantillas.length === 3, '«Exportar todas» las guarda en un solo archivo', JSON.stringify(todas).slice(0, 120));
+    t.ok(await p.evaluate(t => rjLeerArchivo(t).lista.length === 3, todas), 'y ese archivo se vuelve a leer entero');
+    // 8. Archivos que no valen.
+    await p.evaluate(() => { rjImportarObjeto({ tipo: 'otra-cosa' }); }); await esperar(200);
+    t.ok(/no es una rúbrica del Cuaderno/.test(await p.textContent('.dlg-box')), 'un archivo que no es una rúbrica se avisa y no entra nada');
+    await p.click('#dlgOk'); await esperar(100);
+    t.ok(await p.evaluate(() => rjLeerArchivo({ tipo: 'rubrica-cuaderno', nombre: 'x', rubrica: [{ items: [] }] }).error && state.plantillasRubrica.length === 3), 'una rúbrica vacía tampoco');
+    // 9. Texto hostil y campos raros.
+    const h = await p.evaluate(() => { const l = rjLeerArchivo({ tipo: 'rubrica-cuaderno', nombre: '<img src=x onerror="window.__xss=1">', rubrica: [{ id: '"><b>', formato: 'niveles', sinTitulo: true,
+        niveles: [{ id: '<b>a</b>', nombre: '<i>N</i>', valor: '4', color: 'red;background:url(x)' }, { id: 'n2', nombre: 'Otro', valor: 1, color: '#123456' }],
+        items: [{ id: 'c1', label: '<script>window.__xss=2</script>', max: '10', celdas: { '<b>a</b>': 'descriptor <u>con html</u>', n2: 'otro' }, links: [{ critId: '1.1', peso: 100 }], malo: 'fuera' }] }] }).lista[0];
+      const n = l.rubrica[0], it = n.items[0];
+      return { col: n.niveles.map(x => x.color), idOk: /^[A-Za-z0-9_.:-]+$/.test(n.niveles[0].id) && /^[A-Za-z0-9_.:-]+$/.test(n.id), celda: it.celdas[n.niveles[0].id], max: it.max, extra: 'malo' in it, nombre: l.nombre }; });
+    t.ok(h.col[0] === '#c8e6c9' && h.col[1] === '#123456' && h.idOk && h.celda === 'descriptor <u>con html</u>' && h.max === 10 && !h.extra, 'del archivo solo pasan campos conocidos, con colores e ids seguros, sin perder los descriptores', JSON.stringify(h));
+    await p.evaluate(() => rjImportarObjeto({ tipo: 'rubrica-cuaderno', nombre: '<img src=x onerror="window.__xss=1">', rubrica: [{ formato: 'niveles', sinTitulo: true, niveles: [{ id: 'a', nombre: '<i>N</i>', valor: 4 }],
+      items: [{ id: 'c1', label: '<script>window.__xss=2</script>', max: 10, celdas: { a: '<img src=y onerror="window.__xss=3">' } }] }] }, 'nuevo')); await esperar(300);
+    await p.fill('#cxfNombre', 'Hostil'); await p.click('#cxfBtn'); await esperar(400);
+    t.ok(await p.evaluate(() => !window.__xss && !document.querySelector('img[src="x"],img[src="y"]')), 'un nombre o descriptor con HTML no se ejecuta ni en la lista ni en el editor');
+    await esperar(800); await p.reload(); await esperar(1500);
+    t.ok(await p.evaluate(() => state.plantillasRubrica.length === 4), 'las plantillas importadas se conservan al recargar');
+    t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
+  } },
+
   { nombre: 'corregir-dos-decimales', descripcion: 'Notas con 2 decimales: el examen corregido con rúbrica, la nota de la evaluación y la final (6,75 y no 6,8)', async fn(t) {
     const p = await nuevaPagina(t.contexto);
     await cuadernoConGrupo(p, t.url);

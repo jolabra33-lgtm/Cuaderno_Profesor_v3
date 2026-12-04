@@ -146,7 +146,7 @@ Los bloques de HTML que había entre los scripts (ventanas de historial, asisten
 ## Pruebas (`tests/`)
 
 - `tests/calculo-notas.html`: más de 30 casos del motor de notas, calculados a mano. Se abre en el navegador.
-- `tests/navegador/`: 65 pruebas que abren la app en Chromium y la usan como una persona (Tutoría, apóstrofos,
+- `tests/navegador/`: 66 pruebas que abren la app en Chromium y la usan como una persona (Tutoría, apóstrofos,
   importaciones, dos ventanas, versión del curso, sin conexión, almacenamiento lleno, copia en carpeta, texto hostil,
   curso nuevo, modo proyector, PIN, accesibilidad y contraste, actualización…).
 - `tests/version/`: huella de la versión (`npm run sellar`) y su comprobación.
@@ -208,6 +208,15 @@ Los bloques de HTML que había entre los scripts (ventanas de historial, asisten
   29 pantallas revisadas con axe-core (WCAG 2 A/AA) no dan ningún error (no se ha revisado el contraste de color).
 
 ## Cambios recientes
+
+### Cuaderno · exportar e importar rúbricas en JSON (diciembre de 2026)
+
+- `js/corrector/rubricas-json.js` (nuevo; en `index.html` y `APP_SHELL`): `rjExportarRubricaEditor`, `rjExportarPlantilla`,
+  `rjExportarTodas`, `rjImportar(destino)` y `rjImportarObjeto`. Archivo `{tipo:"rubrica-cuaderno", version:1, nombre,
+  descripcion?, rubrica}` o `{tipo:"plantillas-rubrica", plantillas:[…]}`; también lee un «paquete de examen». Lo importado se
+  reconstruye campo a campo (`rjSanear`) y entra en `state.plantillasRubrica` (campo opcional nuevo `descripcion`); con nombre
+  repetido se elige sustituir o conservar las dos. `cxPonerPlantillaEnEditor` (rubrica-niveles.js) sale de `cxCargarPlantilla`.
+- `rubricas/exposicion-oral-problematica.json`: rúbrica de ejemplo por niveles (7 categorías, 10 puntos, sin criterios).
 
 ### Cuaderno · calificar de una vez y barra superior en el iPad instalado (diciembre de 2026)
 

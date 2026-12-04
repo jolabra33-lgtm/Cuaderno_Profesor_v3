@@ -1,0 +1,134 @@
+{
+  "tipo": "rubrica-cuaderno",
+  "version": 1,
+  "nombre": "Exposición oral de una problemática",
+  "descripcion": "Rúbrica por niveles de logro para evaluar solo la exposición oral: cómo explica el alumno/a la problemática elegida y si es capaz de explicarla bien. 7 categorías que suman 10 puntos; los niveles valen 4-3-2-1 (Notable = 3/4 de los puntos de la categoría). Sin criterios vinculados: vincúlalos en el Corrector para que cuente en las competencias.",
+  "rubrica": [
+    {
+      "id": "oral",
+      "title": "",
+      "sinTitulo": true,
+      "formato": "niveles",
+      "niveles": [
+        {
+          "id": "n1",
+          "nombre": "Excelente",
+          "valor": 4,
+          "color": "#c8e6c9"
+        },
+        {
+          "id": "n2",
+          "nombre": "Notable",
+          "valor": 3,
+          "color": "#ffe5a3"
+        },
+        {
+          "id": "n3",
+          "nombre": "Suficiente",
+          "valor": 2,
+          "color": "#f7c48f"
+        },
+        {
+          "id": "n4",
+          "nombre": "Insuficiente",
+          "valor": 1,
+          "color": "#f7a1aa"
+        }
+      ],
+      "items": [
+        {
+          "id": "c1",
+          "label": "Comprensión y explicación de la problemática",
+          "max": 2.5,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Explica la problemática con precisión y profundidad: deja claro qué ocurre, por qué es un problema y a quién afecta, sin errores y aportando ideas propias.",
+            "n2": "Explica la problemática con claridad y sin errores importantes, aunque con menos profundidad en algún aspecto.",
+            "n3": "Explica lo esencial de la problemática, pero de forma superficial o con alguna imprecisión.",
+            "n4": "No consigue explicar en qué consiste la problemática o comete errores importantes."
+          }
+        },
+        {
+          "id": "c2",
+          "label": "Causas, consecuencias y ejemplos",
+          "max": 2,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Relaciona con acierto causas y consecuencias y las apoya con ejemplos, datos o casos concretos bien elegidos.",
+            "n2": "Presenta causas y consecuencias correctas, con algún ejemplo o dato.",
+            "n3": "Menciona alguna causa o consecuencia, pero sin relacionarlas ni apoyarlas con ejemplos.",
+            "n4": "No identifica las causas ni las consecuencias, o las confunde."
+          }
+        },
+        {
+          "id": "c3",
+          "label": "Estructura y organización de la exposición",
+          "max": 1.5,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Presenta el tema en la introducción, desarrolla las ideas en orden y termina con una conclusión o valoración; las partes se enlazan con naturalidad.",
+            "n2": "Se distinguen introducción, desarrollo y conclusión, aunque alguna transición es brusca.",
+            "n3": "Hay un orden básico, pero falta la introducción o la conclusión, o salta de una idea a otra.",
+            "n4": "Exposición desordenada, sin partes reconocibles."
+          }
+        },
+        {
+          "id": "c4",
+          "label": "Claridad del discurso y vocabulario",
+          "max": 1.5,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Se expresa con fluidez y corrección, con sus propias palabras y sin leer, y usa el vocabulario específico de la materia con precisión.",
+            "n2": "Se expresa con claridad y usa vocabulario específico, con alguna vacilación o apoyo puntual en el guion.",
+            "n3": "Se le entiende, pero con muletillas, repeticiones o vocabulario poco preciso; lee a menudo.",
+            "n4": "Discurso confuso o leído de principio a fin; apenas usa vocabulario de la materia."
+          }
+        },
+        {
+          "id": "c5",
+          "label": "Voz y comunicación no verbal",
+          "max": 1,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Voz clara, con volumen y ritmo adecuados; mira al público, gesticula con naturalidad y mantiene una buena postura.",
+            "n2": "Voz y ritmo adecuados casi siempre; mantiene bastante el contacto visual.",
+            "n3": "Volumen o ritmo irregulares (muy deprisa o muy bajo) y poco contacto visual.",
+            "n4": "Apenas se le oye o se le entiende, y no mira al público."
+          }
+        },
+        {
+          "id": "c6",
+          "label": "Ajuste al tiempo",
+          "max": 0.5,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Se ajusta al tiempo establecido y lo reparte bien entre las partes.",
+            "n2": "Se ajusta al tiempo con una pequeña desviación.",
+            "n3": "Se queda bastante corto o se alarga, y alguna parte queda descompensada.",
+            "n4": "Muy lejos del tiempo establecido: se queda muy corto o hay que interrumpirle."
+          }
+        },
+        {
+          "id": "c7",
+          "label": "Respuesta a las preguntas",
+          "max": 1,
+          "desc": [],
+          "links": [],
+          "celdas": {
+            "n1": "Responde con seguridad y argumentos, y demuestra que domina el tema más allá de lo expuesto.",
+            "n2": "Responde correctamente a la mayoría de las preguntas.",
+            "n3": "Responde con dudas o de forma incompleta.",
+            "n4": "No sabe responder o se limita a repetir lo que ha dicho."
+          }
+        }
+      ],
+      "subs": []
+    }
+  ]
+}

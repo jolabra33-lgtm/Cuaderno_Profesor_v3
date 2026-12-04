@@ -190,6 +190,7 @@ function renderCorCrear(grupo){
           ${plantillas.map(p=>`<option value="${p.id}" ${f.plantillaId===p.id?"selected":""}>${esc(p.nombre)}${cxEsNiveles(p.rubrica)?" · por niveles":" · por puntos"}</option>`).join("")}
         </select>
       </label>
+      <div><button class="ghost small" style="border:1px solid var(--line)" title="Trae una rúbrica (o varias) de un archivo .json a tus plantillas" onclick="rjImportar('nuevo')">📥 Importar rúbrica (.json)</button></div>
       ${plantillas.length?`<p class="sub" style="margin:-4px 0 0;font-size:11.5px">Las plantillas sirven para cualquier grupo: se copian con sus puntos (o niveles) y descriptores; los criterios vinculados solo se copian si existen en el catálogo de este grupo.</p>`:""}
       ${!f.plantillaId?`<fieldset style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0">
         <legend style="font-size:12.5px;color:var(--mut);font-weight:500;padding:0 4px">Tipo de rúbrica</legend>
@@ -205,9 +206,11 @@ function renderCorCrear(grupo){
     </div>
   </div>
   ${plantillas.length?`<div class="card">
-    <h2 style="font-size:14.5px">Plantillas guardadas</h2>
+    <div class="flex" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="font-size:14.5px;margin:0">Plantillas guardadas</h2>
+      <span class="flex" style="gap:6px"><button class="ghost small" style="border:1px solid var(--line)" onclick="rjImportar()">📥 Importar (.json)</button>${plantillas.length>1?`<button class="ghost small" style="border:1px solid var(--line)" title="Todas las plantillas en un solo archivo" onclick="rjExportarTodas()">⬇ Exportar todas</button>`:""}</span></div>
+    <p class="sub" style="margin:4px 0 8px;font-size:12px">⬇ guarda una plantilla en un archivo .json para otro curso, otro dispositivo o un compañero/a; 📥 la trae. Para cambiar una plantilla, cárgala en un examen, edítala y vuelve a guardarla con el mismo nombre.</p>
     <div class="flex">
-      ${plantillas.map(p=>`<span class="chip">${esc(p.nombre)}${cxEsNiveles(p.rubrica)?' <span style="font-size:11.5px;color:var(--mut)">· niveles</span>':""} <button class="ghost danger small" style="padding:2px 6px;margin-left:4px" onclick="cxEliminarPlantilla('${p.id}')" title="Eliminar plantilla">✕</button></span>`).join("")}
+      ${plantillas.map(p=>`<span class="chip">${esc(p.nombre)}${cxEsNiveles(p.rubrica)?' <span style="font-size:11.5px;color:var(--mut)">· niveles</span>':""} <button class="ghost small" style="padding:2px 6px;margin-left:4px" onclick="rjExportarPlantilla('${p.id}')" title="Exportar a un archivo .json" aria-label="Exportar ${esc(p.nombre)} a un archivo .json">⬇</button><button class="ghost danger small" style="padding:2px 6px;margin-left:2px" onclick="cxEliminarPlantilla('${p.id}')" title="Eliminar plantilla">✕</button></span>`).join("")}
     </div>
   </div>`:""}`;
   document.getElementById("cxfNombre").addEventListener("input",e=>{ state.ui.corForm.nombre=e.target.value; save();
