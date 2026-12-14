@@ -22,6 +22,8 @@ function exportPdf() { runQualityGate('PDF', exportPdfDirect); }
 async function exportPdfDirect() {
   if (!S.exam.body.length) return toast('Añade contenido al examen antes de exportar');
   clearTimeout(renderTimer); await renderPreview();
+  // iPad: Safari no abre el diálogo de imprimir en la app instalada; se crea el PDF de las hojas y se comparte (js/comun/pdf-en-ipad.js).
+  if (window.PdfIPad && PdfIPad.activo()) return PdfIPad.imprimirPagina(S.exam.name || 'Examen');
   const go = () => {
     const old = document.title; document.title = S.exam.name || 'Examen';
     const back = () => { document.title = old; removeEventListener('afterprint', back); };

@@ -2023,6 +2023,71 @@ export const PRUEBAS = [
     t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
   } },
 
+  { nombre: 'pdf-ipad', descripcion: 'iPad: «Imprimir / Guardar PDF» crea un PDF en el propio dispositivo y lo ofrece con «Compartir» (Cuaderno y Tutoría), apaisado si el informe lo es, sin cortar filas; en el ordenador sigue el diálogo de imprimir', async fn(t) {
+    const p = await nuevaPagina(t.contexto);
+    await cuadernoConGrupo(p, t.url, { nombres: ['Alumno Prueba, Uno'] });
+    await p.evaluate(() => { const g = state.grupos[0], al = g.alumnos[0], filas = [];
+      NESE_MODELOS['3'].forEach(b => b.filas.forEach((f, i) => filas.push({ id: uid(), bloque: b.titulo, saber: f.saber, criterio: f.criterio, ce: f.ce, cc: f.cc, v1: ['I', 'P', 'A'][i % 3], v2: '', v3: i % 2 ? 'A' : '' })));
+      state.planesNESE = [{ id: 'pl1', grupoId: g.id, alumnoId: al.id, alumnoNombre: al.nombre, tipo: 'curricular', ciclo: '3', necesidadEspecifica: 'Lectura', medidasAcceso: 'PT', fechaInicio: '2026-09-09', filas,
+        medidasTomadas: '', valoracion1T: 'Bien.', valoracion2T: '', valoracion3T: '', valoracionFinal: 'Muy bien.' }];
+      save(); window.__impresiones = 0; window.print = () => { window.__impresiones++; }; });
+    // En el ordenador: diálogo de imprimir, como siempre.
+    await p.evaluate(() => neImprimirInforme('pl1', 'final')); await p.click('#prtImprimir');
+    t.ok(await p.evaluate(() => window.__impresiones === 1 && !document.getElementById('pdfIPadVentana')), 'en el ordenador abre el diálogo de imprimir');
+    // En el iPad: PDF y «Compartir».
+    const leerPDF = async () => { await p.waitForSelector('#pdfIPadCompartir', { timeout: 90000 });
+      return p.evaluate(async () => { const { blob, nombre } = window.__pdfIPadUltimo; const txt = new TextDecoder('latin1').decode(await blob.arrayBuffer());
+        return { nombre, tipo: blob.type, hojas: (txt.match(/\/Type \/Page\b/g) || []).length, caja: (/\/MediaBox \[([^\]]*)\]/.exec(txt) || [])[1] || '', cabecera: txt.slice(0, 5) }; }); };
+    await p.evaluate(() => { window.__pdfIPadForzar = true; });
+    await p.click('#prtImprimir');
+    const nese = await leerPDF();
+    const [, , an, al] = nese.caja.trim().split(/\s+/).map(Number);
+    t.ok(nese.cabecera === '%PDF-' && nese.tipo === 'application/pdf' && /^Plan NESE — Alumno Prueba, Uno.*\.pdf$/.test(nese.nombre), 'en el iPad crea un archivo PDF con el nombre del informe', JSON.stringify(nese));
+    t.ok(an > al && Math.abs(an - 841.89) < 2 && nese.hojas >= 3, 'el informe NESE sale en A4 apaisado y en varias hojas', JSON.stringify(nese));
+    t.ok(await p.evaluate(() => window.__impresiones === 1), 'en el iPad no se llama al diálogo de imprimir (allí no hace nada)');
+    // Los cortes de hoja no parten filas de tabla.
+    const cortes = await p.evaluate(async () => { const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;left:-9000px;width:1032px;height:700px'; document.body.appendChild(fr);
+      fr.contentDocument.write('<body style="margin:0"><table>' + Array.from({ length: 40 }, (_, i) => `<tr><td style="height:${50 + (i % 3) * 13}px">fila ${i}</td></tr>`).join('') + '</table><div style="break-before:page">otra</div></body>'); fr.contentDocument.close();
+      const hojas = PdfIPad._calcularCortes(fr.contentDocument, 600); const filas = [...fr.contentDocument.querySelectorAll('tr')].map(tr => { const r = tr.getBoundingClientRect(); return [r.top, r.bottom]; });
+      const otra = fr.contentDocument.querySelector('div').getBoundingClientRect().top; fr.remove();
+      return { partidas: hojas.slice(0, -1).filter(([, fin]) => filas.some(([a, b]) => a < fin - 1 && b > fin + 1)).length, saltoForzado: hojas.some(([ini]) => Math.abs(ini - otra) < 2), n: hojas.length }; });
+    t.ok(cortes.partidas === 0 && cortes.saltoForzado, 'los cortes de hoja no parten filas y respetan los saltos de página', JSON.stringify(cortes));
+    await p.click('#pdfIPadCerrar'); await p.evaluate(() => cerrarImprimible());
+    // Informe vertical del alumno/a.
+    await p.evaluate(() => exportarInformeAlumno(state.grupos[0].alumnos[0].id)); await p.click('#prtImprimir');
+    const vert = await leerPDF(); const [, , an2, al2] = vert.caja.trim().split(/\s+/).map(Number);
+    t.ok(an2 < al2 && vert.hojas >= 2, 'el informe individual sale en A4 vertical', JSON.stringify(vert));
+    t.ok(!p.errores.length, 'Cuaderno: sin errores de JavaScript', p.errores.join('; '));
+    // Tutoría: botón de la barra y botón «Imprimir» de dentro del documento.
+    const q = await nuevaPagina(t.contexto);
+    await q.goto(t.url + '/tutoria/'); await esperar(1500);
+    await q.evaluate(() => { window.__pdfIPadForzar = true; window.__impresiones = 0; window.print = () => { window.__impresiones++; };
+      _mostrarDocumentoT('<!DOCTYPE html><html><head><title>Acta de prueba</title><style>.toolbar{background:red}@media print{.toolbar{display:none}}</style></head><body><div class="toolbar"><button id="dentro" onclick="window.print()">Imprimir</button></div><h1>Acta</h1><p>Texto con tildes: ñ á é.</p><script>window.onload=function(){window.print();}<\/script></body></html>'); });
+    // Como en el ordenador, el documento que se imprime solo al abrirse crea el PDF solo.
+    await q.waitForSelector('#pdfIPadCompartir', { timeout: 90000 });
+    t.ok(await q.evaluate(() => window.__impresiones === 0 && window.__pdfIPadUltimo.nombre === 'Acta de prueba.pdf'), 'Tutoría: un documento que se imprime al abrirse crea el PDF al abrirse');
+    await q.click('#pdfIPadCerrar'); await q.evaluate(() => { window.__pdfIPadUltimo = null; });
+    await q.click('#tdocOverlay .tdoc-print');
+    const tu = await (async () => { await q.waitForSelector('#pdfIPadCompartir', { timeout: 90000 }); return q.evaluate(() => window.__pdfIPadUltimo.nombre); })();
+    t.ok(tu === 'Acta de prueba.pdf', 'Tutoría: el botón de la vista previa crea el PDF', tu);
+    await q.click('#pdfIPadCerrar');
+    await q.evaluate(() => { window.__pdfIPadUltimo = null; });
+    await q.frameLocator('#tdocOverlay iframe').locator('#dentro').click();
+    await q.waitForSelector('#pdfIPadCompartir', { timeout: 90000 });
+    t.ok(await q.evaluate(() => window.__pdfIPadUltimo && window.__pdfIPadUltimo.nombre === 'Acta de prueba.pdf'), 'Tutoría: el botón «Imprimir» de dentro del documento también crea el PDF');
+    t.ok(!q.errores.length, 'Tutoría: sin errores de JavaScript', q.errores.join('; '));
+    // Editor de exámenes: una hoja del PDF por hoja del examen, del tamaño del papel elegido y sin márgenes añadidos.
+    const e = await nuevaPagina(t.contexto);
+    await e.goto(t.url + '/editor/'); await esperar(1500);
+    await e.evaluate(() => { window.__pdfIPadForzar = true; window.__impresiones = 0; window.print = () => { window.__impresiones++; }; exportPdfDirect(); });
+    await e.waitForSelector('#pdfIPadCompartir', { timeout: 90000 });
+    const ex = await e.evaluate(async () => { const txt = new TextDecoder('latin1').decode(await window.__pdfIPadUltimo.blob.arrayBuffer());
+      return { hojas: (txt.match(/\/Type \/Page\b/g) || []).length, caja: (/\/MediaBox \[([^\]]*)\]/.exec(txt) || [])[1] || '', hojasExamen: document.querySelectorAll('#pages .sheet').length, impresiones: window.__impresiones }; });
+    const [, , an3, al3] = ex.caja.trim().split(/\s+/).map(Number);
+    t.ok(ex.hojas === ex.hojasExamen && Math.abs(an3 - 595.28) < 2 && Math.abs(al3 - 841.89) < 2 && ex.impresiones === 0, 'Editor de exámenes: el PDF tiene las mismas hojas que el examen, en A4', JSON.stringify(ex));
+    t.ok(!e.errores.length, 'Editor: sin errores de JavaScript', e.errores.join('; '));
+  } },
+
   { nombre: 'corregir-dos-decimales', descripcion: 'Notas con 2 decimales: el examen corregido con rúbrica, la nota de la evaluación y la final (6,75 y no 6,8)', async fn(t) {
     const p = await nuevaPagina(t.contexto);
     await cuadernoConGrupo(p, t.url);
