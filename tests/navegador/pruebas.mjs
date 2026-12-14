@@ -2053,6 +2053,12 @@ export const PRUEBAS = [
       return { partidas: hojas.slice(0, -1).filter(([, fin]) => filas.some(([a, b]) => a < fin - 1 && b > fin + 1)).length, saltoForzado: hojas.some(([ini]) => Math.abs(ini - otra) < 2), n: hojas.length }; });
     t.ok(cortes.partidas === 0 && cortes.saltoForzado, 'los cortes de hoja no parten filas y respetan los saltos de página', JSON.stringify(cortes));
     await p.click('#pdfIPadCerrar'); await p.evaluate(() => cerrarImprimible());
+    // El marco donde se dibuja el PDF no está aislado con «sandbox» (en Safari, html2canvas se quedaba colgado en «Creando la hoja 1»):
+    // por eso el documento entra sin scripts ni atributos «on…».
+    const colado = await p.evaluate(async () => { window.__colado = 0;
+      const b = await PdfIPad.crearPDF('<!DOCTYPE html><html><head><title>t</title></head><body onload="parent.__colado=1"><img src="no-existe.png" onerror="parent.__colado=2"><a href="javascript:parent.__colado=3" id="a">a</a><script>parent.__colado=4<\/script><p>Texto</p></body></html>');
+      await new Promise(r => setTimeout(r, 300)); return { colado: window.__colado, tam: b.size }; });
+    t.ok(colado.colado === 0 && colado.tam > 500, 'el documento del PDF no ejecuta su código (scripts ni «on…»)', JSON.stringify(colado));
     // Informe vertical del alumno/a.
     await p.evaluate(() => exportarInformeAlumno(state.grupos[0].alumnos[0].id)); await p.click('#prtImprimir');
     const vert = await leerPDF(); const [, , an2, al2] = vert.caja.trim().split(/\s+/).map(Number);

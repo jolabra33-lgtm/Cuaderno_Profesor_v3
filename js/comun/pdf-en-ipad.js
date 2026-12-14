@@ -16,7 +16,7 @@
 
    Cómo se hace: el documento se monta en un marco oculto del ancho de una
    hoja A4 (apaisada si su @page lo pide), con sus estilos de impresión
-   activos y sin ejecutar sus scripts. Se buscan los cortes de página
+   activos y sin su código (scripts y «on…»). Se buscan los cortes de página
    (saltos forzados, y sin partir filas de tabla, párrafos ni títulos), se
    dibuja cada hoja como imagen y se juntan en el PDF.
    ============================================================================ */
@@ -43,8 +43,18 @@
 
   /* Prepara el HTML: sin scripts (algunos documentos se imprimen solos al abrirse), con las reglas
      @media print activas y las de pantalla apagadas, y sin las barras de botones. */
+  function sinCodigo(html){
+    try{
+      const d=new DOMParser().parseFromString(html,"text/html");
+      d.querySelectorAll("script,iframe,object,embed,frame,frameset,meta[http-equiv]").forEach(x=>x.remove());
+      d.querySelectorAll("*").forEach(el=>{ [...el.attributes].forEach(a=>{
+        if(/^on/i.test(a.name) || (/^(href|src|action|formaction|xlink:href)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name);
+      }); });
+      return "<!DOCTYPE html>"+d.documentElement.outerHTML;
+    }catch(e){ return String(html).replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,""); }
+  }
   function prepararHTML(html){
-    html=String(html||"").replace(/<script\b[\s\S]*?<\/script>/gi,"");
+    html=sinCodigo(String(html||""));
     html=html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,bloque=>bloque
       .replace(/@media\s+print\b/gi,"@media all")
       .replace(/@media\s+screen\b/gi,"@media not all"));
@@ -72,11 +82,14 @@
   }
 
   function esperar(ms){ return new Promise(r=>setTimeout(r,ms)); }
+  /* Nunca quedarse esperando para siempre: si algo no responde, se avisa con otra salida. */
+  function conPlazo(promesa,ms,texto){ let t; return Promise.race([promesa,new Promise((_,mal)=>{ t=setTimeout(()=>mal(new Error(texto)),ms); })]).finally(()=>clearTimeout(t)); }
 
   async function montarMarco(html,anchoPx,altoHojaPx){
     const fr=document.createElement("iframe");
     // Sin allow-scripts: el documento no ejecuta nada. allow-same-origin: para poder leerlo y dibujarlo.
-    fr.setAttribute("sandbox","allow-same-origin");
+    // Sin «sandbox»: en Safari, html2canvas se quedaba esperando para siempre dentro de un marco aislado
+    // (su copia del documento nunca terminaba de cargar). Los scripts y los «on…» ya se han quitado en prepararHTML.
     fr.setAttribute("aria-hidden","true"); fr.tabIndex=-1;
     fr.style.cssText=`position:fixed;left:-20000px;top:0;width:${anchoPx}px;height:${Math.round(altoHojaPx)}px;border:0;background:#fff;pointer-events:none`;
     const ajuste=`<style id="pdfIPadAjuste">
@@ -154,8 +167,8 @@
       for(let i=0;i<hojas.length;i++){
         const [y0,y1]=hojas[i], alto=Math.ceil(y1-y0);
         if(opciones.progreso) opciones.progreso(i+1,hojas.length);
-        const lienzo=await window.html2canvas(d.body,{scale:ESCALA,backgroundColor:"#ffffff",logging:false,useCORS:true,
-          x:0,y:y0,width:anchoPx,height:alto,windowWidth:anchoPx,windowHeight:Math.round(altoHojaPx),scrollX:0,scrollY:0});
+        const lienzo=await conPlazo(window.html2canvas(d.body,{scale:ESCALA,backgroundColor:"#ffffff",logging:false,useCORS:true,
+          x:0,y:y0,width:anchoPx,height:alto,windowWidth:anchoPx,windowHeight:Math.round(altoHojaPx),scrollX:0,scrollY:0}),60000,"La hoja "+(i+1)+" tarda demasiado");
         if(i>0) pdf.addPage(formato,apaisado?"landscape":"portrait");
         pdf.addImage(lienzo.toDataURL("image/jpeg",0.9),"JPEG",pag.margenH,pag.margenV,utilW,Math.min(alto/MM_PX,utilH),undefined,"FAST");
         lienzo.width=lienzo.height=0; // libera memoria en el iPad
