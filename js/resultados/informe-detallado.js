@@ -462,6 +462,7 @@ function svgRadarCC(ejes){
     ${rings}${axes}<polygon points="${dataPts}" fill="rgba(183,137,58,.28)" stroke="#b3893a" stroke-width="2"/>${labels}
   </svg>`;
 }
+/* Solo en la evaluación final: el informe de una evaluación no muestra notas de las otras. */
 function graficoEvolucionNotaHTML(grupo,al,periodoActivo){
   const etiquetas=["1ª ev.","2ª ev.","3ª ev."];
   const valores=[0,1,2].map(t=>({label:etiquetas[t],value:notaTrimestre(grupo,al.id,t),activo:periodoActivo===t}));
@@ -565,10 +566,10 @@ function informeDetalladoBodyHTML(grupo,al,periodo,opts){
       <div>${pillCuant(notaC)}</div>
     </div>
     ${resumenCalculoNotaHTML(grupo,al,periodo)}
-    <div class="dsg-chart-box" style="margin-bottom:28px">
+    ${periodo==="final"?`<div class="dsg-chart-box" style="margin-bottom:28px">
       <div class="dsg-subtitle" style="text-align:center">Evolución de la nota cuantitativa</div>
       ${graficoEvolucionNotaHTML(grupo,al,periodo)}
-    </div>
+    </div>`:""}
     <h2 class="dsg-h2">Cómo se ha calculado la nota cuantitativa</h2>
     ${periodo==="final"?desgloseFinalHTML(grupo,al):desgloseTrimestreHTML(grupo,al,periodo)}
     <h2 class="dsg-h2" style="margin-top:30px">Cómo se ha calculado la nota cualitativa (competencias)</h2>

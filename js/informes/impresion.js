@@ -136,11 +136,12 @@ function informeAlumnoBodyHTML(grupo,al,opts){
   opts=opts||{};
   const cat=getCatalogo(grupo.catalogoKey); const idx=catIndex(grupo.catalogoKey);
   const trim=state.ui.trim;
-  const nt=notaTrimestre(grupo,al.id,trim), nf=notaFinal(grupo,al.id);
+  const nt=notaTrimestre(grupo,al.id,trim);
   const ccT=Object.keys(COMP_CLAVE).filter(cc=>idx.cat.ces.some(ce=>ce.cc.includes(cc))).map(cc=>({cc,p:scoreCC(grupo,al.id,cc)})).filter(x=>x.p!=null);
   const ceT=idx.cat.ces.map(ce=>({ce,p:scoreCE(grupo,al.id,ce.id)})).filter(x=>x.p!=null);
-  const filas3=TRIMESTRES.map((t,i)=>{const v=notaTrimestre(grupo,al.id,i); const com=(al.comentariosEval&&al.comentariosEval[i])||"";
-    return `<tr><td>${t}</td><td>${notaEvalInformeHTML(grupo,al.id,i)}</td><td>${pillCuant(v)}</td><td>${com?esc(com):"—"}</td></tr>`;}).join("");
+  // Informe de UNA evaluación: solo sale esa evaluación (ni las otras ni la nota final, que van en el informe final de curso).
+  const comT=(al.comentariosEval&&al.comentariosEval[trim])||"";
+  const filaTrim=`<tr><td>${TRIMESTRES[trim]}</td><td>${notaEvalInformeHTML(grupo,al.id,trim)}</td><td>${pillCuant(nt)}</td><td>${comT?esc(comT):"—"}</td></tr>`;
 
   const actsT = actsTrim(grupo);
   let htmlActsPDF = `<h2>Desglose de actividades (${TRIMESTRES[trim]})</h2>`;
@@ -171,17 +172,22 @@ function informeAlumnoBodyHTML(grupo,al,opts){
      ? `<div class="alert">⚠️ <strong>Atención:</strong> El alumno no tiene calificación en los siguientes criterios trabajados por el grupo este trimestre: ${critSinNota.join(', ')}.</div>`
      : '';
 
-  const asistCnt=asistContarPeriodo(grupo,al.id,"2000-01-01","2099-12-31");
-  const htmlAsistencia=`<h2>Asistencia (curso completo hasta la fecha)</h2>
+  // Asistencia y convivencia: solo las fechas de esta evaluación (Ajustes). Sin fechas, todo el curso, y se dice.
+  const ftT=grupo.fechasTrimestre&&grupo.fechasTrimestre[trim];
+  const conFechas=!!(ftT&&ftT.inicio&&ftT.fin);
+  const desdeT=conFechas?ftT.inicio:"2000-01-01", hastaT=conFechas?ftT.fin:"2099-12-31";
+  const periodoAC=conFechas?`${TRIMESTRES[trim].toLowerCase()}: ${fmt2(ftT.inicio)} – ${fmt2(ftT.fin)}`:`curso completo — sin fechas indicadas para ${TRIMESTRES[trim].toLowerCase()} en Ajustes`;
+  const asistCnt=asistContarPeriodo(grupo,al.id,desdeT,hastaT);
+  const htmlAsistencia=`<h2>Asistencia (${periodoAC})</h2>
     <table><tbody>
       <tr><th style="width:200px">Faltas justificadas</th><td>${asistCnt.falta_justificada}</td></tr>
       <tr><th>Faltas no justificadas</th><td>${asistCnt.falta_no_justificada}</td></tr>
       <tr><th>Retrasos</th><td>${asistCnt.retraso}</td></tr>
     </tbody></table>`;
 
-  const convEntradas=(grupo.convivencia||[]).filter(e=>e.alumnoId===al.id);
-  const convCnt=convContarTipos(grupo,al.id,"2000-01-01","2099-12-31");
-  const htmlConvivencia=`<h2>Convivencia (curso completo hasta la fecha)</h2>
+  const convEntradas=convEntradasAlumno(grupo,al.id,desdeT,hastaT);
+  const convCnt=convContarTipos(grupo,al.id,desdeT,hastaT);
+  const htmlConvivencia=`<h2>Convivencia (${periodoAC})</h2>
     <table><tbody>
       <tr><th style="width:200px">Faltas de actitud y comportamiento (AC)</th><td>${convCnt.ac}</td></tr>
       <tr><th>Reconocimientos positivos (RC)</th><td>${convCnt.rc}</td></tr>
@@ -197,7 +203,7 @@ function informeAlumnoBodyHTML(grupo,al,opts){
     <div class="meta">${esc(cat.materia)} · ${esc(cat.curso)} · Grupo ${esc(grupo.nombre)} · ${TRIMESTRES[trim]} · Generado el ${new Date().toLocaleDateString("es-ES")}</div>
     <h2>Alumno/a: ${esc(al.nombre)}</h2>
     ${htmlAlertaAsimetria}
-    <table><thead><tr><th>Periodo</th><th>Nota</th><th>Calificación</th><th>Comentario a la calificación</th></tr></thead><tbody>${filas3}<tr><td><strong>Nota final</strong></td><td><strong>${notaEvalInformeHTML(grupo,al.id,"final")}</strong></td><td>${pillCuant(nf)}</td><td></td></tr></tbody></table>
+    <table><thead><tr><th>Periodo</th><th>Nota</th><th>Calificación</th><th>Comentario a la calificación</th></tr></thead><tbody>${filaTrim}</tbody></table>
     <div style="margin-top:18px">${resumenCalculoNotaHTML(grupo,al,trim)}</div>
     ${htmlAsistencia}
     ${htmlConvivencia}
@@ -212,6 +218,8 @@ function informeAlumnoBodyHTML(grupo,al,opts){
   `;
 }
 window.exportarInformeAlumno=alId=>{
+  // Con «Evaluación final (curso completo)» elegida en Resultados sale el informe final, con las tres evaluaciones.
+  if(state.ui.resInfFinal===true && window.exportarInformeFinalAlumno) return exportarInformeFinalAlumno(alId);
   const grupo=grupoActual();
   const al=grupo.alumnos.find(a=>a.id===alId);
   const cat=getCatalogo(grupo.catalogoKey);
@@ -223,6 +231,7 @@ window.exportarInformeAlumno=alId=>{
   abrirVentanaInforme(`Informe · ${al.nombre}`, informeAlumnoBodyHTML(grupo,al), {portada});
 };
 window.exportarInformesTodos=()=>{
+  if(state.ui.resInfFinal===true && window.exportarInformesFinalesTodos) return exportarInformesFinalesTodos();
   const grupo=grupoActual();
   if(!grupo.alumnos.length){ mostrarAviso("Este grupo todavía no tiene alumnado."); return; }
   const cat=getCatalogo(grupo.catalogoKey);
