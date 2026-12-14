@@ -909,6 +909,8 @@
     var app=/^https?:/i.test(location.protocol)? new URL("index.html",location.href).href : null;
     function guardar(html){
       if(app) html=html.replace('id="guiaInicio" href="index.html"','id="guiaInicio" href="'+app+'"');
+      // El PDF del iPad necesita archivos de la app: la guía descargada no lo lleva (allí «Imprimir» usa el diálogo normal).
+      html=html.split('<scr'+'ipt src="js/comun/pdf-en-ipad.js"></scr'+'ipt>\n').join("");
       var url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
       var a=document.createElement("a"); a.href=url; a.download="Guia-Cuaderno-del-profesor.html";
       document.body.appendChild(a); a.click(); a.remove();
