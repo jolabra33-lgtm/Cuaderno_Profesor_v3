@@ -29,6 +29,15 @@ function neCicloSugerido(al){
   if(n==="Altas Capacidades") return "altas";
   return "";
 }
+/* Competencias clave que aparecen en las filas (columna CC), en el orden oficial; «CMCT» es la sigla anterior a STEM. */
+const NE_CC_EXTRA={CMCT:"Competencia matemática y competencias básicas en ciencia y tecnología (sigla anterior; hoy STEM)"};
+function neCcDeFilas(filas){
+  const usadas=new Set();
+  (filas||[]).forEach(f=>String(f.cc||"").split(/[,;/]/).map(x=>x.trim()).filter(Boolean).forEach(x=>usadas.add(x)));
+  const orden=[...Object.keys(COMP_CLAVE),...Object.keys(NE_CC_EXTRA)];
+  return [...usadas].sort((a,b)=>(orden.indexOf(a)<0?99:orden.indexOf(a))-(orden.indexOf(b)<0?99:orden.indexOf(b))||a.localeCompare(b));
+}
+function neCcNombre(c){ return COMP_CLAVE[c]||NE_CC_EXTRA[c]||""; }
 function nePlanDe(alumnoId){ return (state.planesNESE||[]).find(p=>p.alumnoId===alumnoId); }
 function neResumenPlan(p){
   let i=0,pr=0,a=0;
@@ -172,12 +181,18 @@ function renderNeDetalleHTML(root){
   const alV=neAlumno(p);
   const cesUsadas=[...new Set(p.filas.map(f=>f.ce).filter(c=>c && c!=="Transversal"))];
   const ceDicc=NESE_CE[p.ciclo]||{};
-  const ceRefHTML=cesUsadas.length?`<div class="card">
+  const ccUsadas=neCcDeFilas(p.filas);
+  const ceRefHTML=(cesUsadas.length?`<div class="card">
     <h2 style="font-size:14.5px">Competencias específicas de este plan</h2>
     <div class="grid" style="gap:6px;margin-top:6px">
       ${cesUsadas.map(c=>`<div style="font-size:13px"><strong>${c}</strong> — ${esc(ceDicc[c]||"")}</div>`).join("")}
     </div>
-  </div>`:"";
+  </div>`:"")+(ccUsadas.length?`<div class="card">
+    <h2 style="font-size:14.5px">Competencias clave (columna CC)</h2>
+    <div class="grid" style="gap:4px;margin-top:6px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      ${ccUsadas.map(c=>`<div style="font-size:13px"><strong>${esc(c)}</strong> — ${esc(neCcNombre(c)||"(sin descripción)")}</div>`).join("")}
+    </div>
+  </div>`:"");
   const bloquesAgrupados=[];
   p.filas.forEach(f=>{
     let b=bloquesAgrupados.find(x=>x.titulo===f.bloque);
@@ -290,9 +305,9 @@ window.neImprimirInforme=(id,alcance)=>{
   const alV=neAlumno(p);
   const cesUsadas=[...new Set(p.filas.map(f=>f.ce).filter(c=>c && c!=="Transversal"))];
   const ceDicc=NESE_CE[p.ciclo]||{};
-  const ceTabla=cesUsadas.length?`<table><thead><tr><th style="width:70px">Código</th><th>Competencia específica</th></tr></thead><tbody>
-    ${cesUsadas.map(c=>`<tr><td>${c}</td><td>${esc(ceDicc[c]||"")}</td></tr>`).join("")}
-  </tbody></table>`:"";
+  const ceTabla=cesUsadas.length?`<table><thead><tr><th style="width:80px">Código</th><th>Competencia específica</th></tr></thead><tbody>
+    ${cesUsadas.map(c=>`<tr><td><strong>${c}</strong></td><td>${esc(ceDicc[c]||"")}</td></tr>`).join("")}
+  </tbody></table>${p.filas.some(f=>f.ce==="Transversal")?'<p class="ne-nota">«Transversal»: saber común a todas las competencias específicas del plan.</p>':""}`:"";
   const bloquesAgrupados=[];
   p.filas.forEach(f=>{
     let b=bloquesAgrupados.find(x=>x.titulo===f.bloque);
@@ -300,26 +315,23 @@ window.neImprimirInforme=(id,alcance)=>{
     b.filas.push(f);
   });
   let cuerpoBloques;
+  const bloquesImpresos=[], filasImpresas=[];
   const etiquetaEv={"1":"1ª evaluación","2":"2ª evaluación","3":"3ª evaluación","final":"Curso completo"}[alcance];
   if(p.tipo==="altas"){
     cuerpoBloques=p.medidasTomadas?`<h2>Medidas y actuaciones aplicadas</h2><p style="white-space:pre-wrap">${esc(p.medidasTomadas)}</p>`:'<p style="color:#999;font-style:italic">Todavía no se han registrado medidas.</p>';
-  }else if(alcance==="final"){
-    cuerpoBloques=bloquesAgrupados.map(b=>{
-      const filas=b.filas.filter(f=>f.v1||f.v2||f.v3);
-      if(!filas.length) return "";
-      return `<h2>${esc(b.titulo)}</h2>
-        <table><thead><tr><th>Saber básico</th><th>Criterio</th><th>1T</th><th>2T</th><th>3T</th></tr></thead><tbody>
-        ${filas.map(f=>`<tr><td>${esc(f.saber)}</td><td style="font-size:12px">${esc(f.criterio)}</td><td style="text-align:center">${f.v1||"—"}</td><td style="text-align:center">${f.v2||"—"}</td><td style="text-align:center">${f.v3||"—"}</td></tr>`).join("")}
-        </tbody></table>`;
-    }).join("");
   }else{
-    const campo="v"+alcance;
+    // Cada fila: saber, criterio, competencia específica, competencias clave y la valoración del periodo (o las tres).
+    const campos=alcance==="final"? ["v1","v2","v3"] : ["v"+alcance];
+    const cabVal=alcance==="final"? '<th class="ne-v">1T</th><th class="ne-v">2T</th><th class="ne-v">3T</th>' : '<th class="ne-v" style="width:80px">Valoración</th>';
+    const val=v=>`<td class="ne-v ne-${v||"x"}">${v||"—"}</td>`;
     cuerpoBloques=bloquesAgrupados.map(b=>{
-      const filas=b.filas.filter(f=>f[campo]);
+      const filas=b.filas.filter(f=>campos.some(c=>f[c]));
       if(!filas.length) return "";
+      bloquesImpresos.push(b.titulo);
+      filasImpresas.push(...filas);
       return `<h2>${esc(b.titulo)}</h2>
-        <table><thead><tr><th>Saber básico</th><th>Criterio</th><th>Valoración</th></tr></thead><tbody>
-        ${filas.map(f=>`<tr><td>${esc(f.saber)}</td><td style="font-size:12px">${esc(f.criterio)}</td><td style="text-align:center;font-weight:700">${f[campo]}</td></tr>`).join("")}
+        <table class="ne-tabla"><thead><tr><th style="width:27%">Saber básico</th><th>Criterio de evaluación</th><th style="width:95px">Comp. específica</th><th style="width:120px">Comp. clave</th>${cabVal}</tr></thead><tbody>
+        ${filas.map(f=>`<tr><td>${esc(f.saber)}</td><td class="ne-crit">${esc(f.criterio)}</td><td class="ne-cod">${esc(f.ce||"—")}</td><td class="ne-cod">${esc(f.cc||"—")}</td>${campos.map(c=>val(f[c])).join("")}</tr>`).join("")}
         </tbody></table>`;
     }).join("");
   }
@@ -336,7 +348,22 @@ window.neImprimirInforme=(id,alcance)=>{
     const valTrim=p["valoracion"+alcance+"T"];
     if(valTrim) valoracionesBody=`<h2>Valoración de la evaluación</h2><p>${esc(valTrim)}</p>`;
   }
-  const body=`
+  // Leyenda de las competencias clave que salen en las tablas impresas (columna «Comp. clave»).
+  const ccImpresas=neCcDeFilas(filasImpresas);
+  // En dos columnas (código y nombre, dos por fila) para que ocupe poco.
+  const parCc=c=>c?`<td style="width:70px"><strong>${esc(c)}</strong></td><td>${esc(neCcNombre(c)||"(sin descripción)")}</td>`:"<td></td><td></td>";
+  const filasCc=[]; for(let i=0;i<ccImpresas.length;i+=2) filasCc.push(`<tr>${parCc(ccImpresas[i])}${parCc(ccImpresas[i+1])}</tr>`);
+  const ccTabla=ccImpresas.length?`<table class="ne-cc"><thead><tr><th>Código</th><th>Competencia clave</th><th>Código</th><th>Competencia clave</th></tr></thead><tbody>${filasCc.join("")}</tbody></table><p class="ne-nota">En las tablas, la columna «Comp. específica» indica la competencia específica (CE5, CE6…) y «Comp. clave», las competencias clave (perfil de salida); en esta última, <strong>CE</strong> es la competencia emprendedora.</p>`:"";
+  const estilo=`<style>
+    .ne-tabla td,.ne-tabla th{vertical-align:top}
+    .ne-tabla .ne-crit{font-size:12.5px}
+    .ne-tabla .ne-cod{font-size:12px;white-space:nowrap}
+    .ne-tabla .ne-v{text-align:center;font-weight:700;width:48px}
+    .ne-A{color:#15803d}.ne-P{color:#b45309}.ne-I{color:#1d4ed8}.ne-x{color:#999;font-weight:400!important}
+    .ne-nota{font-size:12px;color:#555;margin:4px 0 0}
+    table{break-inside:auto} tr{break-inside:avoid} h2{break-after:avoid}
+  </style>`;
+  const body=`${estilo}
     <h1>Plan de Seguimiento NESE</h1>
     <div class="meta">${esc(neNombre(p))}${alV?" · "+esc(alV.g.nombre):""} · ${etiquetaEv} · Generado el ${new Date().toLocaleDateString("es-ES")}</div>
     ${p.tipo==="altas"?"":'<p style="font-size:13px;color:#666">Escala de valoración: <strong>I</strong> = Iniciado · <strong>P</strong> = En proceso · <strong>A</strong> = Alcanzado</p>'}
@@ -347,6 +374,7 @@ window.neImprimirInforme=(id,alcance)=>{
       <tr><th>Modelo utilizado</th><td>${p.tipo==="altas"?"Altas Capacidades — Plan en blanco":`Modelo ${p.ciclo} · ${NE_MODELO_LABELS[p.ciclo]||""}`}</td></tr>
     </table>
     ${ceTabla?`<h2>Competencias específicas</h2>${ceTabla}`:""}
+    ${ccTabla?`<h2>Competencias clave</h2>${ccTabla}`:""}
     ${cuerpoBloques}
     ${valoracionesBody}
   `;
@@ -355,7 +383,8 @@ window.neImprimirInforme=(id,alcance)=>{
      `${etiquetaEv}`,
      `Curso escolar: <strong>${esc(cursoEscolarEfectivo(null))}</strong>`,
      profesorNombreEfectivo(null)?`Elaborado por: <strong>${esc(profesorNombreEfectivo(null))}</strong>`:""],
-    [ceTabla?"Competencias específicas":"", ...bloquesAgrupados.map(b=>b.titulo), valoracionesBody?"Valoración del aprovechamiento del plan":""]);
-  abrirVentanaInforme(`Plan NESE — ${neNombre(p)} · ${etiquetaEv}`, body, {portada});
+    [ceTabla?"Competencias específicas":"", ccTabla?"Competencias clave":"", ...(p.tipo==="altas"?["Medidas y actuaciones aplicadas"]:bloquesImpresos), valoracionesBody?(alcance==="final"?"Valoración del aprovechamiento del plan":"Valoración de la evaluación"):""]);
+  // Apaisado: así caben el saber, el criterio, las competencias y las valoraciones sin cortar el texto.
+  abrirVentanaInforme(`Plan NESE — ${neNombre(p)} · ${etiquetaEv}`, body, {portada, landscape:p.tipo!=="altas", maxWidth:p.tipo==="altas"?undefined:"100%"});
 };
 
