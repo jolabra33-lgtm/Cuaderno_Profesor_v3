@@ -2630,9 +2630,30 @@ export const PRUEBAS = [
     await p.click('tbody button:has-text("Informe")'); await esperar(300);
     const ind = await p.evaluate(() => document.querySelector('#printOverlay .print-hoja').shadowRoot.textContent);
     t.ok(ind.includes('2ª evaluación') && ind.includes('De dónde sale la nota · 2ª evaluación'), 'el informe del alumno/a es de la 2.ª evaluación, con «De dónde sale la nota»');
+    t.ok(!ind.includes('1ª evaluación') && !ind.includes('3ª evaluación') && !ind.includes('Nota final'), 'el informe de la 2.ª evaluación no trae notas de las otras evaluaciones ni la nota final', ind.slice(0, 400));
+    // Asistencia y convivencia: solo las fechas de la evaluación elegida
+    const ac = await p.evaluate(A => { const g = state.grupos[0], al = g.alumnos[0];
+      g.fechasTrimestre = [{ inicio: '2026-09-10', fin: '2026-12-20' }, { inicio: '2027-01-08', fin: '2027-03-25' }, null];
+      g.asistencia = { '2026-10-01': { [A]: { estado: 'falta_no_justificada' } }, '2027-02-01': { [A]: { estado: 'retraso' } } };
+      g.convivencia = [{ id: 'cv1', alumnoId: A, fecha: '2027-02-02', tipo: 'ac', descripcion: 'Habla en clase (2.ª)' }];
+      const txt = h => { const d = document.createElement('div'); d.innerHTML = h; d.querySelectorAll('style').forEach(s => s.remove()); return d.textContent.replace(/\s+/g, ' '); };
+      const r = n => conTrim(n, () => txt(informeAlumnoBodyHTML(g, al)));
+      const out = { t0: r(0), t1: r(1), t2: r(2) }; g.asistencia = {}; g.convivencia = []; g.fechasTrimestre = []; save(); return out; }, A);
+    t.ok(/Asistencia \(1ª evaluación: 10\/09\/2026 – 20\/12\/2026\)/.test(ac.t0) && /Faltas no justificadas ?1 Retrasos ?0/.test(ac.t0) && !ac.t0.includes('Habla en clase'),
+      'informe de la 1.ª: asistencia y convivencia solo de sus fechas', ac.t0.slice(0, 900));
+    t.ok(/Faltas no justificadas ?0 Retrasos ?1/.test(ac.t1) && ac.t1.includes('Habla en clase (2.ª)'), 'informe de la 2.ª: solo lo de la 2.ª', ac.t1.slice(0, 900));
+    t.ok(/sin fechas indicadas para 3ª evaluación/.test(ac.t2), 'sin fechas de la evaluación, cuenta todo el curso y lo dice');
+    const det = await p.evaluate(() => { const g = state.grupos[0], al = g.alumnos[0];
+      return { t0: informeDetalladoBodyHTML(g, al, 0), fin: informeDetalladoBodyHTML(g, al, 'final'), pf0: panelFamiliaHTML(g, al, 0), pfFin: panelFamiliaHTML(g, al, 'final') }; });
+    t.ok(!det.t0.includes('Evolución de la nota') && det.fin.includes('Evolución de la nota'), 'informe detallado: la gráfica con todas las evaluaciones solo sale en la final');
+    t.ok(!det.pf0.includes('📈 Evolución') && det.pfFin.includes('📈 Evolución'), 'informe para la familia: la evolución solo sale en el de final de curso');
     await p.click('#prtCerrar'); await esperar(200);
     await p.selectOption('#repGrupoSel', 'final'); await esperar(300);
     t.ok(await p.inputValue('#repGrupoSel') === 'final' && (await col()).startsWith('2ª evaluación'), '«Evaluación final» se queda elegida y la tabla no cambia');
+    await p.click('tbody button:has-text("Informe")'); await esperar(300);
+    const indF = await p.evaluate(() => document.querySelector('#printOverlay .print-hoja').shadowRoot.textContent);
+    t.ok(indF.includes('Informe final de curso') && /1ª evaluación[\s\S]*2ª evaluación/.test(indF), 'con «Evaluación final» elegida, «Informe» saca el informe final con todas las evaluaciones');
+    await p.click('#prtCerrar'); await esperar(200);
     await p.selectOption('#trimSel', '0'); await esperar(300);
     t.ok(await p.inputValue('#repGrupoSel') === '0', 'cambiar el Periodo de la cabecera también cambia «Informes de»');
     await p.click('tbody button:has-text("Informe final")'); await esperar(300);

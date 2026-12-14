@@ -57,7 +57,8 @@ function pfResumenHTML(grupo,al,periodo){
   const v=fin? notaFinal(grupo,al.id) : notaTrimestre(grupo,al.id,Number(periodo));
   const barras=[0,1,2].map(t=>({label:TRIMESTRES[t],value:notaTrimestre(grupo,al.id,t),activo:!fin&&t===Number(periodo)}));
   if(fin) barras.push({label:"Final",value:notaFinal(grupo,al.id),activo:true});
-  const visibles=fin? barras : barras.slice(0,Number(periodo)+1);
+  // El informe de una evaluación no enseña notas de otras evaluaciones: la evolución solo sale en el final de curso.
+  const visibles=fin? barras : [];
   const acts=grupo.actividades.filter(a=>!a.recupera&&(fin||a.trimestre===Number(periodo)));
   const est=acts.map(a=>pfEstadoActividad(grupo,al,a));
   const n=k=>est.filter(e=>e.txt===k).length;
@@ -71,7 +72,7 @@ function pfResumenHTML(grupo,al,periodo){
       ${pfNotaChip(grupo,v)}
     </div>
     ${comentarios.length?`<div class="pf-tarjeta"><h3>💬 Comentario del profesor/a</h3>${comentarios.map(x=>`${x.t?`<div class="pf-sub">${esc(x.t)}</div>`:""}${pfComentarioHTML(x.c)}`).join("")}</div>`:""}
-    <div class="pf-tarjeta"><h3>📈 Evolución</h3>${svgBarNotas(visibles)}</div>
+    ${visibles.length?`<div class="pf-tarjeta"><h3>📈 Evolución</h3>${svgBarNotas(visibles)}</div>`:""}
     <div class="pf-cifras">
       <div><b>${n("Entregado")}</b><span>actividades con nota</span></div>
       <div><b>${n("No presentado")}</b><span>no presentadas</span></div>
