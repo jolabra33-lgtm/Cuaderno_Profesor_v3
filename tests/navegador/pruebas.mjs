@@ -1984,6 +1984,45 @@ export const PRUEBAS = [
     t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
   } },
 
+  { nombre: 'nese-informe', descripcion: 'Informe del plan NESE: A4 apaisado, con competencia específica y competencias clave en cada fila, leyenda de las competencias clave e índice solo con lo que sale', async fn(t) {
+    const p = await nuevaPagina(t.contexto);
+    await cuadernoConGrupo(p, t.url, { nombres: ['Alumno Prueba, Uno'] });
+    const abrir = alcance => p.evaluate(alcance => { cerrarImprimible(); neImprimirInforme('pl1', alcance); const o = document.querySelector('#printOverlay .print-hoja').shadowRoot;
+      const filas = [...o.querySelectorAll('table.ne-tabla tbody tr')].map(tr => [...tr.cells].map(td => td.textContent.trim()));
+      return { txt: o.textContent, cab: [...o.querySelectorAll('table.ne-tabla')].map(tb => [...tb.querySelectorAll('thead th')].map(th => th.textContent.trim()).join('|'))[0] || '', filas,
+        leyenda: [...o.querySelectorAll('table.ne-cc td strong')].map(x => x.textContent) }; }, alcance);
+    await p.evaluate(() => { const g = state.grupos[0], al = g.alumnos[0], filas = [];
+      NESE_MODELOS['3'].forEach(b => b.filas.forEach((f, i) => filas.push({ id: uid(), bloque: b.titulo, saber: f.saber, criterio: f.criterio, ce: f.ce, cc: f.cc,
+        v1: b.titulo.includes('3.1') ? ['I', 'P', 'A'][i % 3] : '', v2: '', v3: i % 2 ? 'A' : '' })));
+      state.planesNESE = [{ id: 'pl1', grupoId: g.id, alumnoId: al.id, alumnoNombre: al.nombre, tipo: 'curricular', ciclo: '3', necesidadEspecifica: 'Lectura', medidasAcceso: 'PT', fechaInicio: '2026-09-09', filas,
+        medidasTomadas: '', valoracion1T: 'Bien.', valoracion2T: '', valoracion3T: '', valoracionFinal: '' }];
+      state.ui.appMode = 'nese'; state.ui.neTab = 'detalle'; state.ui.neId = 'pl1'; save(); render(); });
+    await esperar(300);
+    const pant = await p.evaluate(() => document.body.innerText);
+    t.ok(/Competencias clave \(columna CC\)/.test(pant) && /CPSAA — Competencia personal, social y de aprender a aprender/.test(pant), 'en la pantalla del plan sale la leyenda de las competencias clave');
+    const r1 = await abrir('1');
+    const f31 = r1.filas[0];
+    t.ok(r1.cab === 'Saber básico|Criterio de evaluación|Comp. específica|Comp. clave|Valoración', 'las tablas del informe llevan la competencia específica y las competencias clave', r1.cab);
+    t.ok(f31 && f31[2] === 'Transversal' && /CCL/.test(f31[3]) && f31[4] === 'I', 'cada fila con su competencia específica, sus competencias clave y su valoración', JSON.stringify(f31));
+    t.ok(r1.leyenda.includes('CCL') && r1.leyenda.includes('CPSAA') && /CE es la competencia emprendedora/.test(r1.txt.replace(/\s+/g, ' ')) && /Competencia en comunicación lingüística/.test(r1.txt), 'leyenda de las competencias clave con su nombre (y aclara que CE es la emprendedora)', JSON.stringify(r1.leyenda));
+    t.ok(!/Bloque 3\.2/.test(r1.txt) && /Bloque 3\.1/.test(r1.txt) && /Valoración de la evaluación/.test(r1.txt), 'el índice y el informe solo traen los bloques con valoración en la evaluación');
+    const rf = await abrir('final');
+    t.ok(rf.cab === 'Saber básico|Criterio de evaluación|Comp. específica|Comp. clave|1.ª ev.|2.ª ev.|3.ª ev.' && rf.filas.length > r1.filas.length, 'el informe final lleva las tres evaluaciones y las competencias', rf.cab);
+    t.ok(/Resumen de la valoración/.test(rf.txt) && /Informe final del plan de seguimiento/.test(rf.txt) && /Vº Bº Tutor\/a del grupo/.test(rf.txt), 'el informe final lleva el resumen por evaluación y las firmas');
+    // Materia: la del grupo por defecto, y se puede cambiar.
+    t.ok(/Materia\s*Geografía e Historia/.test(r1.txt) && /PLAN DE SEGUIMIENTO NESE · GEOGRAFÍA E HISTORIA|Plan de seguimiento NESE · Geografía e Historia/i.test(r1.txt), 'el informe lleva la materia (la del grupo si no se escribe otra)');
+    await p.evaluate(() => cerrarImprimible());
+    await p.fill('#neDMateria', 'Ciencias Sociales'); await p.dispatchEvent('#neDMateria', 'change'); await esperar(200);
+    const rm = await abrir('1');
+    t.ok(await p.evaluate(() => state.planesNESE[0].materia === 'Ciencias Sociales') && /Ciencias Sociales/.test(rm.txt), 'el campo «Materia» del plan se guarda y sale en el informe');
+    await p.evaluate(() => cerrarImprimible()); await abrir('final');
+    await p.emulateMedia({ media: 'print' });
+    const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
+    const caja = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdf.toString('latin1'));
+    t.ok(caja && Number(caja[1]) > Number(caja[2]) && Math.abs(Number(caja[1]) - 841.92) < 2, 'se imprime en A4 apaisado', caja && caja[0]);
+    t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
+  } },
+
   { nombre: 'corregir-dos-decimales', descripcion: 'Notas con 2 decimales: el examen corregido con rúbrica, la nota de la evaluación y la final (6,75 y no 6,8)', async fn(t) {
     const p = await nuevaPagina(t.contexto);
     await cuadernoConGrupo(p, t.url);

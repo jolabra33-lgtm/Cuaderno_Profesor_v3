@@ -75,20 +75,22 @@ window.cerrarImprimible=cerrarImprimible;
    documento, curso escolar y profesor/a, y opcionalmente un índice de
    contenidos. "subtitulos" es un array de fragmentos HTML ya construidos
    (no se escapan) y "indiceItems" un array de textos planos (sí se escapan). */
-function generarPortadaHTML(titulo,subtitulos,indiceItems){
-  const subt=(subtitulos||[]).filter(Boolean).map(s=>`<div style="font-size:1rem;color:rgba(255,255,255,.9);margin-top:8px">${s}</div>`).join("");
+/* opciones.compacta: portada más baja y con el índice apretado (para informes apaisados, donde la hoja es más baja). */
+function generarPortadaHTML(titulo,subtitulos,indiceItems,opciones){
+  const comp=!!(opciones&&opciones.compacta);
+  const subt=(subtitulos||[]).filter(Boolean).map(s=>`<div style="font-size:1rem;color:rgba(255,255,255,.9);margin-top:${comp?5:8}px">${s}</div>`).join("");
   const indice=(indiceItems||[]).filter(Boolean);
-  return `<div style="min-height:85vh;display:flex;flex-direction:column;justify-content:center;page-break-after:always">
-    <div style="background:linear-gradient(135deg,#152a44,#25456b);color:#fff;padding:26px 30px;border-radius:12px;text-align:center">
+  return `<div style="${comp?"":"min-height:85vh;"}display:flex;flex-direction:column;justify-content:center;page-break-after:always">
+    <div style="background:linear-gradient(135deg,#152a44,#25456b);color:#fff;padding:${comp?"18px 26px":"26px 30px"};border-radius:12px;text-align:center">
       <div style="font-size:1.15rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(state.centroNombre)||"Cuaderno del profesor"}</div>
       ${state.centroCodigo?`<div style="font-size:.8rem;color:rgba(255,255,255,.7);margin-top:2px">Cód. Centro: ${esc(state.centroCodigo)}</div>`:""}
       <div style="margin-top:22px;font-size:1.6rem;font-weight:700">${esc(titulo)}</div>
       ${subt}
     </div>
-    ${indice.length?`<div style="margin-top:40px">
+    ${indice.length?`<div style="margin-top:${comp?18:40}px">
       <h2 style="border-bottom:1px solid #ccc;padding-bottom:6px">Índice</h2>
-      <ul style="list-style:none;padding:0;margin:10px 0 0">
-        ${indice.map(t=>`<li style="padding:6px 0;border-bottom:1px dotted #ccc;font-size:14px">${esc(t)}</li>`).join("")}
+      <ul style="list-style:none;padding:0;margin:10px 0 0;${comp&&indice.length>6?"columns:2;column-gap:32px;":""}">
+        ${indice.map(t=>`<li style="padding:${comp?"4px":"6px"} 0;border-bottom:1px dotted #ccc;font-size:${comp?13:14}px;break-inside:avoid">${esc(t)}</li>`).join("")}
       </ul>
     </div>`:""}
   </div>`;
