@@ -168,7 +168,8 @@ window.neCrearPlan=()=>{
       });
     });
   }
-  const p={ id:uid(), grupoId, alumnoId, alumnoNombre:al.nombre, tipo, ciclo, necesidadEspecifica, medidasAcceso, fechaInicio, filas,
+  const cat=typeof getCatalogo==="function"? getCatalogo(g.catalogoKey) : null;
+  const p={ id:uid(), grupoId, alumnoId, alumnoNombre:al.nombre, materia:(cat&&cat.materia)||"", tipo, ciclo, necesidadEspecifica, medidasAcceso, fechaInicio, filas,
     medidasTomadas:"", valoracion1T:"", valoracion2T:"", valoracion3T:"", valoracionFinal:"" };
   if(!Array.isArray(state.planesNESE)) state.planesNESE=[];
   state.planesNESE.push(p);
@@ -262,6 +263,10 @@ function renderNeDetalleHTML(root){
     </div>
     <div class="grid" style="gap:12px;margin-top:14px;max-width:640px">
       <div style="font-size:15px;font-weight:700">${esc(neNombre(p))}${alV?neseBadgeHTML(alV.al)+` <span class="sub" style="font-weight:400">· ${esc(alV.g.nombre)}</span>`:""} <span class="badge">${p.tipo==="altas"?"🌟 Altas Capacidades":`Modelo ${p.ciclo} · ${NE_MODELO_LABELS[p.ciclo]||""}`}</span></div>
+      <label style="font-size:12.5px;color:var(--mut);font-weight:500">Materia
+        <input class="in" style="width:100%;margin-top:4px" id="neDMateria" value="${esc(p.materia||"")}" placeholder="${esc(neMateriaPorDefecto(p)||"Materia")}" aria-describedby="neDMateriaAyuda">
+        <span id="neDMateriaAyuda" style="font-size:11.5px;font-weight:400">Sale en los informes. Vacía: ${esc(neMateriaPorDefecto(p)||"la del grupo")}.</span>
+      </label>
       <label style="font-size:12.5px;color:var(--mut);font-weight:500">Necesidad educativa específica
         <input class="in" style="width:100%;margin-top:4px" id="neDNecesidad" value="${esc(p.necesidadEspecifica||"")}">
       </label>
@@ -279,6 +284,7 @@ function renderNeDetalleHTML(root){
   ${medidasTomadasHTML}
   ${valoracionesHTML}`;
   const campo=(id,fn)=>document.getElementById(id).addEventListener("change",e=>{ fn(e.target.value); save(); });
+  campo("neDMateria",v=>{ if(v.trim()) p.materia=v.trim(); else delete p.materia; });
   campo("neDNecesidad",v=>p.necesidadEspecifica=v.trim());
   campo("neDMedidas",v=>p.medidasAcceso=v.trim());
   campo("neDFecha",v=>p.fechaInicio=v);
@@ -300,91 +306,143 @@ window.neEliminarPlan=async id=>{
   save(); render();
   mostrarToast("Plan eliminado","info");
 };
+/* Materia del plan: la escrita en el plan o, si no, la del catálogo del grupo (p. ej. «Geografía e Historia»). */
+function neMateriaPorDefecto(p){
+  const alV=neAlumno(p), cat=alV&&typeof getCatalogo==="function"? getCatalogo(alV.g.catalogoKey) : null;
+  return (cat&&cat.materia)||"";
+}
+function neMateria(p){ return String(p.materia||"").trim()||neMateriaPorDefecto(p); }
+
+/* ---------- Informe del plan (por evaluación o final), A4 apaisado ----------
+   Cabecera con el centro y los datos del alumno/a, la materia y el grupo; escala; resumen de valoraciones;
+   competencias específicas y leyenda de competencias clave; una tabla por bloque (saber, criterio, competencia
+   específica, competencias clave y valoración); valoración del periodo o del curso, y firmas. */
 window.neImprimirInforme=(id,alcance)=>{
   const p=(state.planesNESE||[]).find(x=>x.id===id); if(!p) return;
-  const alV=neAlumno(p);
+  const alV=neAlumno(p), altas=p.tipo==="altas", fin=alcance==="final";
+  const etiquetaEv={"1":"1.ª evaluación","2":"2.ª evaluación","3":"3.ª evaluación","final":"Curso completo"}[alcance];
+  const tituloInf=fin? "Informe final del plan de seguimiento" : `Informe de la ${etiquetaEv}`;
+  const materia=neMateria(p), curso=cursoEscolarEfectivo(null), profe=profesorNombreEfectivo(null);
+  const grupo=alV? alV.g.nombre : "", nombre=neNombre(p);
+  const campos=fin? ["v1","v2","v3"] : ["v"+alcance];
   const cesUsadas=[...new Set(p.filas.map(f=>f.ce).filter(c=>c && c!=="Transversal"))];
   const ceDicc=NESE_CE[p.ciclo]||{};
-  const ceTabla=cesUsadas.length?`<table><thead><tr><th style="width:80px">Código</th><th>Competencia específica</th></tr></thead><tbody>
-    ${cesUsadas.map(c=>`<tr><td><strong>${c}</strong></td><td>${esc(ceDicc[c]||"")}</td></tr>`).join("")}
-  </tbody></table>${p.filas.some(f=>f.ce==="Transversal")?'<p class="ne-nota">«Transversal»: saber común a todas las competencias específicas del plan.</p>':""}`:"";
   const bloquesAgrupados=[];
   p.filas.forEach(f=>{
     let b=bloquesAgrupados.find(x=>x.titulo===f.bloque);
     if(!b){ b={titulo:f.bloque, filas:[]}; bloquesAgrupados.push(b); }
     b.filas.push(f);
   });
-  let cuerpoBloques;
   const bloquesImpresos=[], filasImpresas=[];
-  const etiquetaEv={"1":"1ª evaluación","2":"2ª evaluación","3":"3ª evaluación","final":"Curso completo"}[alcance];
-  if(p.tipo==="altas"){
-    cuerpoBloques=p.medidasTomadas?`<h2>Medidas y actuaciones aplicadas</h2><p style="white-space:pre-wrap">${esc(p.medidasTomadas)}</p>`:'<p style="color:#999;font-style:italic">Todavía no se han registrado medidas.</p>';
-  }else{
-    // Cada fila: saber, criterio, competencia específica, competencias clave y la valoración del periodo (o las tres).
-    const campos=alcance==="final"? ["v1","v2","v3"] : ["v"+alcance];
-    const cabVal=alcance==="final"? '<th class="ne-v">1T</th><th class="ne-v">2T</th><th class="ne-v">3T</th>' : '<th class="ne-v" style="width:80px">Valoración</th>';
-    const val=v=>`<td class="ne-v ne-${v||"x"}">${v||"—"}</td>`;
+  const pill=v=>v? `<span class="ne-pill ne-${v}">${v}</span>` : '<span class="ne-vacio">—</span>';
+  let cuerpoBloques="";
+  if(altas){
+    cuerpoBloques=p.medidasTomadas? `<h2 class="ne-sec">Medidas y actuaciones aplicadas</h2><div class="ne-texto">${esc(p.medidasTomadas)}</div>` : '<p class="ne-nota">Todavía no se han registrado medidas.</p>';
+  } else {
+    const cabVal=fin? '<th class="ne-v">1.ª ev.</th><th class="ne-v">2.ª ev.</th><th class="ne-v">3.ª ev.</th>' : '<th class="ne-v" style="width:92px">Valoración</th>';
     cuerpoBloques=bloquesAgrupados.map(b=>{
       const filas=b.filas.filter(f=>campos.some(c=>f[c]));
       if(!filas.length) return "";
-      bloquesImpresos.push(b.titulo);
-      filasImpresas.push(...filas);
-      return `<h2>${esc(b.titulo)}</h2>
-        <table class="ne-tabla"><thead><tr><th style="width:27%">Saber básico</th><th>Criterio de evaluación</th><th style="width:95px">Comp. específica</th><th style="width:120px">Comp. clave</th>${cabVal}</tr></thead><tbody>
-        ${filas.map(f=>`<tr><td>${esc(f.saber)}</td><td class="ne-crit">${esc(f.criterio)}</td><td class="ne-cod">${esc(f.ce||"—")}</td><td class="ne-cod">${esc(f.cc||"—")}</td>${campos.map(c=>val(f[c])).join("")}</tr>`).join("")}
-        </tbody></table>`;
+      bloquesImpresos.push(b.titulo); filasImpresas.push(...filas);
+      return `<section class="ne-bloque"><h2 class="ne-sec">${esc(b.titulo)}</h2>
+        <table class="ne-tabla"><thead><tr><th style="width:26%">Saber básico</th><th>Criterio de evaluación</th><th style="width:92px">Comp. específica</th><th style="width:118px">Comp. clave</th>${cabVal}</tr></thead><tbody>
+        ${filas.map(f=>`<tr><td>${esc(f.saber)}</td><td class="ne-crit">${esc(f.criterio)}</td><td class="ne-cod">${esc(f.ce||"—")}</td><td class="ne-cod">${esc(f.cc||"—")}</td>${campos.map(c=>`<td class="ne-v">${pill(f[c])}</td>`).join("")}</tr>`).join("")}
+        </tbody></table></section>`;
     }).join("");
+    if(!cuerpoBloques) cuerpoBloques='<p class="ne-nota">Sin valoraciones registradas para este periodo.</p>';
   }
-  if(!cuerpoBloques.trim()) cuerpoBloques='<p style="color:#999;font-style:italic">Sin registros para este periodo.</p>';
-  let valoracionesBody="";
-  if(alcance==="final"){
-    const partes=[];
-    if(p.valoracion1T) partes.push(`<p><strong>1ª evaluación:</strong> ${esc(p.valoracion1T)}</p>`);
-    if(p.valoracion2T) partes.push(`<p><strong>2ª evaluación:</strong> ${esc(p.valoracion2T)}</p>`);
-    if(p.valoracion3T) partes.push(`<p><strong>3ª evaluación:</strong> ${esc(p.valoracion3T)}</p>`);
-    if(p.valoracionFinal) partes.push(`<p><strong>Valoración final:</strong> ${esc(p.valoracionFinal)}</p>`);
-    if(partes.length) valoracionesBody=`<h2>Valoración del aprovechamiento del plan</h2>${partes.join("")}`;
-  }else{
-    const valTrim=p["valoracion"+alcance+"T"];
-    if(valTrim) valoracionesBody=`<h2>Valoración de la evaluación</h2><p>${esc(valTrim)}</p>`;
-  }
-  // Leyenda de las competencias clave que salen en las tablas impresas (columna «Comp. clave»).
+  // Resumen: cuántos criterios en cada nivel (por evaluación, o en las tres en el final).
+  const cuenta=c=>({I:filasImpresas.filter(f=>f[c]==="I").length,P:filasImpresas.filter(f=>f[c]==="P").length,A:filasImpresas.filter(f=>f[c]==="A").length});
+  const barra=k=>{ const t=k.I+k.P+k.A; if(!t) return '<span class="ne-vacio">Sin valoraciones</span>';
+    return `<div class="ne-barra">${["A","P","I"].filter(x=>k[x]).map(x=>`<span class="ne-b-${x}" style="width:${k[x]/t*100}%"></span>`).join("")}</div>`; };
+  const resumenHTML=altas||!filasImpresas.length? "" : `<h2 class="ne-sec">Resumen de la valoración</h2>
+    <table class="ne-resumen"><thead><tr><th style="width:120px">${fin?"Evaluación":"Periodo"}</th><th class="ne-v">Alcanzado</th><th class="ne-v">En proceso</th><th class="ne-v">Iniciado</th><th>Distribución</th></tr></thead><tbody>
+    ${campos.map((c,i)=>{ const k=cuenta(c); return `<tr><td><strong>${fin?["1.ª evaluación","2.ª evaluación","3.ª evaluación"][i]:etiquetaEv}</strong></td><td class="ne-v">${k.A}</td><td class="ne-v">${k.P}</td><td class="ne-v">${k.I}</td><td>${barra(k)}</td></tr>`; }).join("")}
+    </tbody></table>`;
+  const ceTabla=cesUsadas.length&&!altas? `<table class="ne-ref"><thead><tr><th style="width:80px">Código</th><th>Competencia específica</th></tr></thead><tbody>
+    ${cesUsadas.map(c=>`<tr><td><strong>${c}</strong></td><td>${esc(ceDicc[c]||"")}</td></tr>`).join("")}
+  </tbody></table>${p.filas.some(f=>f.ce==="Transversal")?'<p class="ne-nota">«Transversal»: saber común a todas las competencias específicas del plan.</p>':""}` : "";
   const ccImpresas=neCcDeFilas(filasImpresas);
-  // En dos columnas (código y nombre, dos por fila) para que ocupe poco.
   const parCc=c=>c?`<td style="width:70px"><strong>${esc(c)}</strong></td><td>${esc(neCcNombre(c)||"(sin descripción)")}</td>`:"<td></td><td></td>";
   const filasCc=[]; for(let i=0;i<ccImpresas.length;i+=2) filasCc.push(`<tr>${parCc(ccImpresas[i])}${parCc(ccImpresas[i+1])}</tr>`);
-  const ccTabla=ccImpresas.length?`<table class="ne-cc"><thead><tr><th>Código</th><th>Competencia clave</th><th>Código</th><th>Competencia clave</th></tr></thead><tbody>${filasCc.join("")}</tbody></table><p class="ne-nota">En las tablas, la columna «Comp. específica» indica la competencia específica (CE5, CE6…) y «Comp. clave», las competencias clave (perfil de salida); en esta última, <strong>CE</strong> es la competencia emprendedora.</p>`:"";
+  const ccTabla=ccImpresas.length? `<table class="ne-ref ne-cc"><thead><tr><th>Código</th><th>Competencia clave</th><th>Código</th><th>Competencia clave</th></tr></thead><tbody>${filasCc.join("")}</tbody></table>
+    <p class="ne-nota">«Comp. específica»: competencia específica de la materia (CE5, CE6…). «Comp. clave»: competencias clave del perfil de salida; en esa columna, <strong>CE</strong> es la competencia emprendedora.</p>` : "";
+  let valoracionesBody="";
+  if(fin){
+    const partes=[["1.ª evaluación",p.valoracion1T],["2.ª evaluación",p.valoracion2T],["3.ª evaluación",p.valoracion3T],["Valoración final del curso",p.valoracionFinal]].filter(x=>x[1]);
+    if(partes.length) valoracionesBody=`<h2 class="ne-sec">Valoración del aprovechamiento del plan</h2>${partes.map(([t,v])=>`<div class="ne-val"><div class="ne-val-t">${t}</div><div class="ne-texto">${esc(v)}</div></div>`).join("")}`;
+  } else {
+    const v=p["valoracion"+alcance+"T"];
+    if(v) valoracionesBody=`<h2 class="ne-sec">Valoración de la evaluación</h2><div class="ne-val"><div class="ne-texto">${esc(v)}</div></div>`;
+  }
+  const hoy=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"long",year:"numeric"});
   const estilo=`<style>
-    .ne-tabla td,.ne-tabla th{vertical-align:top}
-    .ne-tabla .ne-crit{font-size:12.5px}
-    .ne-tabla .ne-cod{font-size:12px;white-space:nowrap}
-    .ne-tabla .ne-v{text-align:center;font-weight:700;width:48px}
-    .ne-A{color:#15803d}.ne-P{color:#b45309}.ne-I{color:#1d4ed8}.ne-x{color:#999;font-weight:400!important}
-    .ne-nota{font-size:12px;color:#555;margin:4px 0 0}
-    table{break-inside:auto} tr{break-inside:avoid} h2{break-after:avoid}
+    body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:#1f2937;font-size:13px;line-height:1.45}
+    .ne-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:3px solid #1e3a5f;padding-bottom:10px;margin-bottom:14px}
+    .ne-cab .ne-sup{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#b7893a;font-weight:700}
+    .ne-cab h1{font-size:21px;margin:2px 0 0;color:#1e3a5f}
+    .ne-cab .ne-centro{text-align:right;font-size:12px;color:#475569}
+    .ne-cab .ne-centro strong{display:block;font-size:13.5px;color:#1e3a5f;text-transform:uppercase;letter-spacing:.03em}
+    .ne-datos{width:100%;border-collapse:separate;border-spacing:0;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;margin-bottom:12px}
+    .ne-datos th{background:#eef2f7;color:#1e3a5f;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:6px 10px;width:14%;border-bottom:1px solid #dbe2ea;font-weight:700}
+    .ne-datos td{padding:6px 10px;border-bottom:1px solid #e5e7eb;font-size:13px}
+    .ne-datos tr:last-child th,.ne-datos tr:last-child td{border-bottom:none}
+    .ne-escala{display:flex;gap:14px;align-items:center;font-size:12px;color:#475569;margin:0 0 6px}
+    h2.ne-sec{font-size:14px;color:#1e3a5f;margin:18px 0 8px;padding:5px 10px;background:#eef2f7;border-left:4px solid #1e3a5f;border-bottom:none;border-radius:0 6px 6px 0}
+    table.ne-tabla,table.ne-ref,table.ne-resumen{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:6px}
+    .ne-tabla th,.ne-ref th,.ne-resumen th{background:#1e3a5f;color:#fff;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.03em;padding:6px 8px;font-weight:600}
+    .ne-tabla td,.ne-ref td,.ne-resumen td{padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+    .ne-tabla tbody tr:nth-child(even) td,.ne-ref tbody tr:nth-child(even) td{background:#f8fafc}
+    .ne-crit{font-size:12px}.ne-cod{font-size:11.5px;white-space:nowrap;color:#334155}
+    .ne-v{text-align:center!important;width:62px}
+    .ne-pill{display:inline-block;min-width:26px;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12px;color:#fff}
+    .ne-A{background:#15803d}.ne-P{background:#c27c0e}.ne-I{background:#2563eb}
+    .ne-vacio{color:#94a3b8}
+    .ne-barra{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#e5e7eb;min-width:180px}
+    .ne-b-A{background:#15803d}.ne-b-P{background:#c27c0e}.ne-b-I{background:#2563eb}
+    .ne-nota{font-size:11.5px;color:#64748b;margin:4px 0 0}
+    .ne-val{border:1px solid #dbe2ea;border-radius:8px;padding:8px 12px;margin-bottom:8px;break-inside:avoid}
+    .ne-val-t{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#1e3a5f;font-weight:700;margin-bottom:3px}
+    .ne-texto{white-space:pre-wrap}
+    .ne-firmas{display:flex;gap:40px;margin-top:34px;break-inside:avoid}
+    .ne-firmas div{flex:1;text-align:center;font-size:12px;color:#334155}
+    .ne-firmas .ne-linea{border-top:1px solid #475569;margin-top:46px;padding-top:4px}
+    .ne-pie{margin-top:16px;font-size:10.5px;color:#94a3b8;border-top:1px solid #e5e7eb;padding-top:6px}
+    table{break-inside:auto} tr{break-inside:avoid} h2,section>h2{break-after:avoid}
   </style>`;
   const body=`${estilo}
-    <h1>Plan de Seguimiento NESE</h1>
-    <div class="meta">${esc(neNombre(p))}${alV?" · "+esc(alV.g.nombre):""} · ${etiquetaEv} · Generado el ${new Date().toLocaleDateString("es-ES")}</div>
-    ${p.tipo==="altas"?"":'<p style="font-size:13px;color:#666">Escala de valoración: <strong>I</strong> = Iniciado · <strong>P</strong> = En proceso · <strong>A</strong> = Alcanzado</p>'}
-    <table>
-      <tr><th style="width:160px">Necesidad educativa específica</th><td>${esc(p.necesidadEspecifica||"—")}</td></tr>
-      <tr><th>Medidas de acceso</th><td>${esc(p.medidasAcceso||"—")}</td></tr>
-      <tr><th>Fecha de inicio</th><td>${fmt2(p.fechaInicio)}</td></tr>
-      <tr><th>Modelo utilizado</th><td>${p.tipo==="altas"?"Altas Capacidades — Plan en blanco":`Modelo ${p.ciclo} · ${NE_MODELO_LABELS[p.ciclo]||""}`}</td></tr>
+    <div class="ne-cab">
+      <div><div class="ne-sup">Plan de seguimiento NESE${materia?" · "+esc(materia):""}</div><h1>${tituloInf}</h1></div>
+      <div class="ne-centro">${state.centroNombre?`<strong>${esc(state.centroNombre)}</strong>`:""}${state.centroCodigo?`Código de centro: ${esc(state.centroCodigo)}<br>`:""}Curso escolar ${esc(curso)}</div>
+    </div>
+    <table class="ne-datos">
+      <tr><th>Alumno/a</th><td><strong>${esc(nombre)}</strong></td><th>Grupo</th><td>${esc(grupo||"—")}</td></tr>
+      <tr><th>Materia</th><td>${esc(materia||"—")}</td><th>Profesor/a</th><td>${esc(profe||"—")}</td></tr>
+      <tr><th>Periodo</th><td>${etiquetaEv}</td><th>Inicio del plan</th><td>${fmt2(p.fechaInicio)}</td></tr>
+      <tr><th>Necesidad educativa</th><td colspan="3">${esc(p.necesidadEspecifica||"—")}</td></tr>
+      <tr><th>Medidas de acceso</th><td colspan="3">${esc(p.medidasAcceso||"—")}</td></tr>
+      <tr><th>Modelo</th><td colspan="3">${altas?"Altas Capacidades — plan en blanco":`Modelo ${p.ciclo} · ${esc(NE_MODELO_LABELS[p.ciclo]||"")}`}</td></tr>
     </table>
-    ${ceTabla?`<h2>Competencias específicas</h2>${ceTabla}`:""}
-    ${ccTabla?`<h2>Competencias clave</h2>${ccTabla}`:""}
+    ${altas?"":`<div class="ne-escala"><strong style="color:#1e3a5f">Escala de valoración:</strong> ${pill("A")} Alcanzado ${pill("P")} En proceso ${pill("I")} Iniciado</div>`}
+    ${resumenHTML}
+    ${ceTabla?`<h2 class="ne-sec">Competencias específicas</h2>${ceTabla}`:""}
+    ${ccTabla?`<h2 class="ne-sec">Competencias clave</h2>${ccTabla}`:""}
     ${cuerpoBloques}
     ${valoracionesBody}
-  `;
-  const portada=generarPortadaHTML(`Plan NESE — ${neNombre(p)}`,
-    [alV?`Alumno/a: <strong>${esc(alV.al.nombre)}</strong> · ${esc(alV.g.nombre)}`:`Alumno/a: <strong>${esc(p.alumnoNombre||neNombre(p))}</strong>`,
-     `${etiquetaEv}`,
-     `Curso escolar: <strong>${esc(cursoEscolarEfectivo(null))}</strong>`,
-     profesorNombreEfectivo(null)?`Elaborado por: <strong>${esc(profesorNombreEfectivo(null))}</strong>`:""],
-    [ceTabla?"Competencias específicas":"", ccTabla?"Competencias clave":"", ...(p.tipo==="altas"?["Medidas y actuaciones aplicadas"]:bloquesImpresos), valoracionesBody?(alcance==="final"?"Valoración del aprovechamiento del plan":"Valoración de la evaluación"):""]);
+    <div class="ne-firmas">
+      <div><div class="ne-linea">El profesor / la profesora de ${esc(materia||"la materia")}${profe?`<br><strong>${esc(profe)}</strong>`:""}</div></div>
+      <div><div class="ne-linea">Vº Bº Tutor/a del grupo</div></div>
+    </div>
+    <div class="ne-pie">Informe generado el ${hoy}. Documento interno del centro con datos personales del alumno/a: no lo difundas fuera de los cauces previstos.</div>`;
+  const portada=generarPortadaHTML(`Plan de seguimiento NESE — ${nombre}`,
+    [`Alumno/a: <strong>${esc(nombre)}</strong>${grupo?" · "+esc(grupo):""}`,
+     materia?`Materia: <strong>${esc(materia)}</strong>`:"",
+     `<strong>${fin?"Informe final · curso completo":tituloInf}</strong>`,
+     `Curso escolar: <strong>${esc(curso)}</strong>`,
+     profe?`Elaborado por: <strong>${esc(profe)}</strong>`:""],
+    [resumenHTML?"Resumen de la valoración":"", ceTabla?"Competencias específicas":"", ccTabla?"Competencias clave":"", ...(altas?["Medidas y actuaciones aplicadas"]:bloquesImpresos), valoracionesBody?(fin?"Valoración del aprovechamiento del plan":"Valoración de la evaluación"):""],
+    {compacta:!altas});
   // Apaisado: así caben el saber, el criterio, las competencias y las valoraciones sin cortar el texto.
-  abrirVentanaInforme(`Plan NESE — ${neNombre(p)} · ${etiquetaEv}`, body, {portada, landscape:p.tipo!=="altas", maxWidth:p.tipo==="altas"?undefined:"100%"});
+  abrirVentanaInforme(`Plan NESE — ${nombre}${materia?" · "+materia:""} · ${etiquetaEv}`, body, {portada, landscape:!altas, maxWidth:altas?undefined:"100%"});
 };
 

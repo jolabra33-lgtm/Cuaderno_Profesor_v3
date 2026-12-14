@@ -2007,7 +2007,15 @@ export const PRUEBAS = [
     t.ok(r1.leyenda.includes('CCL') && r1.leyenda.includes('CPSAA') && /CE es la competencia emprendedora/.test(r1.txt.replace(/\s+/g, ' ')) && /Competencia en comunicación lingüística/.test(r1.txt), 'leyenda de las competencias clave con su nombre (y aclara que CE es la emprendedora)', JSON.stringify(r1.leyenda));
     t.ok(!/Bloque 3\.2/.test(r1.txt) && /Bloque 3\.1/.test(r1.txt) && /Valoración de la evaluación/.test(r1.txt), 'el índice y el informe solo traen los bloques con valoración en la evaluación');
     const rf = await abrir('final');
-    t.ok(rf.cab === 'Saber básico|Criterio de evaluación|Comp. específica|Comp. clave|1T|2T|3T' && rf.filas.length > r1.filas.length, 'el informe final lleva las tres evaluaciones y las competencias', rf.cab);
+    t.ok(rf.cab === 'Saber básico|Criterio de evaluación|Comp. específica|Comp. clave|1.ª ev.|2.ª ev.|3.ª ev.' && rf.filas.length > r1.filas.length, 'el informe final lleva las tres evaluaciones y las competencias', rf.cab);
+    t.ok(/Resumen de la valoración/.test(rf.txt) && /Informe final del plan de seguimiento/.test(rf.txt) && /Vº Bº Tutor\/a del grupo/.test(rf.txt), 'el informe final lleva el resumen por evaluación y las firmas');
+    // Materia: la del grupo por defecto, y se puede cambiar.
+    t.ok(/Materia\s*Geografía e Historia/.test(r1.txt) && /PLAN DE SEGUIMIENTO NESE · GEOGRAFÍA E HISTORIA|Plan de seguimiento NESE · Geografía e Historia/i.test(r1.txt), 'el informe lleva la materia (la del grupo si no se escribe otra)');
+    await p.evaluate(() => cerrarImprimible());
+    await p.fill('#neDMateria', 'Ciencias Sociales'); await p.dispatchEvent('#neDMateria', 'change'); await esperar(200);
+    const rm = await abrir('1');
+    t.ok(await p.evaluate(() => state.planesNESE[0].materia === 'Ciencias Sociales') && /Ciencias Sociales/.test(rm.txt), 'el campo «Materia» del plan se guarda y sale en el informe');
+    await p.evaluate(() => cerrarImprimible()); await abrir('final');
     await p.emulateMedia({ media: 'print' });
     const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
     const caja = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdf.toString('latin1'));
