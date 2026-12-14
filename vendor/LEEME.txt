@@ -1,0 +1,12 @@
+Librerías para crear el PDF en el iPad (js/comun/pdf-en-ipad.js)
+================================================================
+En el iPad, con la app abierta desde la pantalla de inicio, Safari no abre el
+diálogo de imprimir. Por eso, allí, «Imprimir / Guardar PDF» crea el PDF en el
+propio dispositivo con estas dos librerías y lo ofrece con «Compartir».
+Se usan sin conexión (sw.js las guarda) y no envían nada a ningún servidor.
+
+- jspdf.umd.min.js    jsPDF 4.2.1       (licencia MIT)  https://github.com/parallax/jsPDF
+- html2canvas.min.js  html2canvas 1.4.1 (licencia MIT)  https://github.com/niklasvh/html2canvas
+
+Copiadas tal cual del paquete de npm (carpeta dist/); a jsPDF solo se le ha
+quitado la última línea, que apuntaba a un archivo .map que no se incluye.

@@ -71,7 +71,7 @@
       </div>
       <div class="guia-botones" style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" id="guiaDescargar" style="flex-shrink:0;text-decoration:none;color:rgba(244,236,216,.92);border:1px solid rgba(215,180,99,.35);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;background:rgba(215,180,99,.08);white-space:nowrap;cursor:pointer;font-family:inherit" title="Guarda la guía en un único archivo .html que se abre en cualquier ordenador, sin conexión">⬇ Descargar</button>
-        <button type="button" onclick="window.print()" style="flex-shrink:0;text-decoration:none;color:rgba(244,236,216,.92);border:1px solid rgba(215,180,99,.35);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;background:rgba(215,180,99,.08);white-space:nowrap;cursor:pointer;font-family:inherit" title="Imprimir o guardar como PDF">🖨️ Imprimir</button>
+        <button type="button" onclick="if(window.PdfIPad&&PdfIPad.activo())PdfIPad.imprimirPagina();else window.print()" style="flex-shrink:0;text-decoration:none;color:rgba(244,236,216,.92);border:1px solid rgba(215,180,99,.35);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;background:rgba(215,180,99,.08);white-space:nowrap;cursor:pointer;font-family:inherit" title="Imprimir o guardar como PDF">🖨️ Imprimir</button>
         <a id="guiaInicio" href="index.html" style="flex-shrink:0;text-decoration:none;color:rgba(244,236,216,.92);border:1px solid rgba(215,180,99,.35);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;background:rgba(215,180,99,.08);white-space:nowrap">🏠 Inicio</a>
       </div>
     </div>
@@ -896,6 +896,7 @@
 
 <footer>Guía de uso · Cuaderno del profesor · Actualizada en noviembre de 2026 · Los datos nunca salen de tu dispositivo</footer>
 </main>
+<script src="js/comun/pdf-en-ipad.js"></script>
 <script>
 /* «⬇ Descargar»: guarda esta guía en un único archivo .html (no necesita nada más para abrirse). El botón
    «Inicio» del archivo descargado apunta a la dirección completa de la app; si la guía se abre desde un

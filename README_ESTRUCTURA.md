@@ -26,6 +26,7 @@ La aplicación es **estática**: no necesita compilar nada. Se publica tal cual 
 | `js/bloqueo.js` | Bloqueo con PIN (opcional): tapa la app hasta escribir el PIN, al abrir y tras unos minutos sin usarla. En `<head>` del Cuaderno y de Tutoría. Sus ajustes están en `js/ui/privacidad.js` |
 | `js/registro-sw.js` | Registro del service worker y aviso «Hay una versión nueva · Actualizar» (lo usan el Cuaderno y Tutoría) |
 | `js/comun/formato-tutoria.js` | **Contrato Cuaderno ↔ Tutoría**: formato del paquete «Para la tutoría» (versión 2: notas, faltas, convivencia y comentarios por evaluación), `ftNormalizarPaquete` (limpia lo que llega de un archivo) y `ftApellidosNombre`. Lo cargan las dos apps. También el formato de la ficha del grupo (Tutoría → Cuaderno, `ftNormalizarFichaGrupo`) |
+| `js/comun/pdf-en-ipad.js` | **PDF en el iPad**: con la app instalada en la pantalla de inicio, Safari no abre el diálogo de imprimir; en el iPad, «Imprimir / Guardar PDF» crea el PDF en el propio dispositivo (librerías de `vendor/`: jsPDF y html2canvas) y lo ofrece con «Compartir». Lo cargan el Cuaderno, Tutoría, el editor de exámenes y la guía |
 | `tutoria/` | Gestor de Tutoría, aplicación independiente (ver más abajo) |
 | `tests/calculo-notas.html` | Pruebas del motor de cálculo de notas (ver más abajo) |
 

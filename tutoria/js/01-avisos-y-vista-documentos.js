@@ -105,13 +105,18 @@ function _mostrarDocumentoT(html){
   const m=/<title>([\s\S]*?)<\/title>/i.exec(html);
   // El título viene ya escrito para HTML («d&#39;Alt», «&amp;»): se devuelve a texto normal antes de volver a usarlo.
   const _ta=document.createElement('textarea'); _ta.innerHTML=m?m[1].replace(/<[^>]+>/g,''):''; const titulo=_ta.value.trim()||'Documento';
-  const shim='<script>try{window.opener=window.parent;}catch(e){}window.close=function(){try{parent.__cerrarVistaDocT();}catch(e){}};<\/script>';
+  // Los botones «Imprimir» que llevan dentro los documentos pasan por __imprimirVistaDocT (en el iPad, PDF).
+  const shim='<script>try{window.opener=window.parent;}catch(e){}window.close=function(){try{parent.__cerrarVistaDocT();}catch(e){}};(function(){var p=window.print;window.print=function(){try{if(parent.PdfIPad&&parent.PdfIPad.activo()){parent.__imprimirVistaDocT();return;}}catch(e){}p.call(window);};})();<\/script>';
   const doc=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,x=>x+shim):shim+html;
   const ov=document.createElement('div'); ov.id='tdocOverlay'; ov.className='tdoc-ov'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-label','Vista previa: '+titulo);
   ov.innerHTML=`<div class="tdoc-bar"><strong>${_tEsc(titulo)}</strong><button class="tdoc-print">🖨️ Imprimir / Guardar PDF</button><button class="tdoc-save">⬇ Guardar archivo</button><button class="tdoc-close" aria-label="Cerrar vista previa">✕ Cerrar</button></div><iframe class="tdoc-frame" title="${_tEsc(titulo)}"></iframe>`;
   document.body.appendChild(ov);
   const fr=ov.querySelector('iframe'); fr.srcdoc=doc;
-  ov.querySelector('.tdoc-print').onclick=()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ mostrarAviso('No se ha podido abrir la impresión. Usa «Guardar archivo» y ábrelo en el navegador para imprimirlo.'); } };
+  window.__imprimirVistaDocT=()=>{ if(window.PdfIPad) PdfIPad.imprimir(html,titulo); };
+  ov.querySelector('.tdoc-print').onclick=()=>{
+    // iPad: Safari no imprime desde la app instalada (y en un marco imprime la página de fuera); se crea un PDF (js/comun/pdf-en-ipad.js).
+    if(window.PdfIPad && PdfIPad.activo()){ PdfIPad.imprimir(html,titulo); return; }
+    try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ mostrarAviso('No se ha podido abrir la impresión. Usa «Guardar archivo» y ábrelo en el navegador para imprimirlo.'); } };
   ov.querySelector('.tdoc-save').onclick=()=>{ _tGuardarArchivo(new Blob([html],{type:'text/html'}),titulo.replace(/[\\/:*?"<>|]+/g,' ').slice(0,90)+'.html'); };
   ov.querySelector('.tdoc-close').onclick=window.__cerrarVistaDocT;
   setTimeout(()=>{ try{ ov.querySelector('.tdoc-print').focus(); }catch(e){} },30);

@@ -55,7 +55,10 @@ function mostrarImprimible(docHtml,titulo){
   if(!pag){ pag=document.createElement("style"); pag.id="printPageRule"; document.head.appendChild(pag); }
   pag.textContent=paginas.join("\n");
   _imprimibleActual={docHtml,titulo:titulo||"documento"};
-  ov.querySelector("#prtImprimir").onclick=()=>{ try{ window.print(); }catch(e){ mostrarAviso("No se ha podido abrir la impresión. Usa «Guardar archivo» y ábrelo en el navegador para imprimirlo."); } };
+  ov.querySelector("#prtImprimir").onclick=()=>{
+    // iPad: Safari no abre el diálogo de imprimir en la app instalada; se crea un PDF y se comparte (js/comun/pdf-en-ipad.js).
+    if(window.PdfIPad && PdfIPad.activo()){ PdfIPad.imprimir(docHtml,titulo||"documento"); return; }
+    try{ window.print(); }catch(e){ mostrarAviso("No se ha podido abrir la impresión. Usa «Guardar archivo» y ábrelo en el navegador para imprimirlo."); } };
   ov.querySelector("#prtGuardar").onclick=()=>{
     const nombre=(titulo||"documento").replace(/[\\/:*?"<>|·]+/g," ").replace(/\s+/g," ").trim().slice(0,90)+".html";
     guardarArchivo(new Blob([docHtml],{type:"text/html"}),nombre);
