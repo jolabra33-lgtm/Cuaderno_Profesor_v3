@@ -204,6 +204,45 @@ function exRenderPorPregunta(grupo,act){
     <p class="sub" style="margin:8px 0 0;font-size:12px">${cxEsNiveles(act.rubrica)?"Pulsa el nivel de cada alumno/a o afina los puntos en el desplegable":"Elige la puntuación en el desplegable"} (Intro pasa al siguiente alumno/a). «—» = sin puntuar.</p></div>
     <div class="card"><table style="width:100%"><tbody>${filas}</tbody></table></div>`;
 }
+/* Diseño de examen que trae un archivo: el de «Guardar archivo» del editor ({app:"editor-de-examenes", exam}),
+   un examen suelto ({name, body:[…]}) o el examen general de un paquete. null si no es un diseño. */
+function exDisenoDeArchivo(j){
+  if(!j||typeof j!=="object") return null;
+  const ex= j.app==="editor-de-examenes"? j.exam : j.tipo==="paquete-examen"? (j.disenos&&j.disenos.general) : (j.exam&&Array.isArray(j.exam.body)? j.exam : j);
+  return ex&&typeof ex==="object"&&!Array.isArray(ex)&&Array.isArray(ex.body)? ex : null;
+}
+function exLeerJson(f){
+  if(f.size>20e6) return Promise.reject(new Error("grande"));
+  return f.text().then(t=>JSON.parse(t));
+}
+/* 📥 Abrir diseño (.json): sustituye el diseño del examen que se está editando (general, alternativo o adaptado)
+   por el del archivo. El actual queda antes como versión del editor («Versiones» → Restaurar). La rúbrica no
+   cambia hasta pulsar «Importar a la rúbrica →». */
+window.exAbrirDiseno=()=>{
+  const g=grupoActual(), act=g&&g.actividades.find(a=>a.id===state.ui.corExamId); if(!act) return;
+  if(exModeloViendo(act)){ mostrarAviso(`El modelo ${exModeloViendo(act)} se genera a partir del examen general: abre el diseño en «Examen general».`); return; }
+  const inp=document.createElement("input"); inp.type="file"; inp.accept=".json,application/json";
+  inp.onchange=async()=>{
+    const f=inp.files&&inp.files[0]; if(!f) return;
+    let j; try{ j=await exLeerJson(f); }catch(e){ mostrarAviso(e&&e.message==="grande"?"El archivo es demasiado grande para ser un diseño de examen.":"El archivo no es un JSON válido."); return; }
+    const nuevo=exDisenoDeArchivo(j);
+    if(!nuevo){ mostrarAviso("Este archivo no es un diseño de examen. Se abren los que guarda «Guardar archivo» del editor (.examen.json) o un paquete de examen."); return; }
+    const win=_exFrame&&_exFrame.isConnected&&_exFrame.contentWindow;
+    if(!win||!win.__ee){ mostrarAviso("El editor todavía se está cargando: espera un momento y vuelve a intentarlo."); return; }
+    exFlush();
+    const actual=win.__ee.get(), vr=cxVarEditando(act);
+    const destino=vr? `«${vr.nombre||"examen alternativo"}»` : `«${act.nombre}»`;
+    if(!await confirmar(`Se sustituirá el diseño de ${destino} por el del archivo${nuevo.name?` («${String(nuevo.name).slice(0,80)}»)`:""}.\n\nEl diseño actual se guarda antes en «Versiones» del editor, por si quieres recuperarlo. La rúbrica no cambia: si cambian las preguntas o los puntos, pulsa luego «Importar a la rúbrica →».`,{titulo:"📥 Abrir diseño",ok:"Abrir diseño",peligro:false})) return;
+    try{ if(actual&&typeof win.createRecoverySnapshot==="function") await win.createRecoverySnapshot(actual,"Copia antes de abrir un diseño",true); }catch(e){}
+    const ex=JSON.parse(JSON.stringify(nuevo));
+    ex.id=(actual&&actual.id)||ex.id;   // mismo id: la copia anterior sale en «Versiones» de este examen
+    try{ win.__ee.cargar(ex); }catch(e){ mostrarAviso("No se ha podido abrir ese diseño en el editor."); return; }
+    if(typeof win.__eeOnSave==="function") win.__eeOnSave(win.__ee.get());   // se guarda ya
+    if(!vr && mbModelos(act)) mbActualizar(act,win.__ee.get(),win);
+    mostrarToast(`📥 Diseño abierto${nuevo.name?": "+String(nuevo.name).slice(0,60):""} · si cambian las preguntas o los puntos, pulsa «Importar a la rúbrica →»`);
+  };
+  inp.click();
+};
 /* Fase 3 · Paquete reutilizable: examen + rúbrica + variantes NESE + versión B (sin alumnado ni notas) */
 window.exExportarPaquete=async()=>{
   const g=grupoActual(), act=g&&g.actividades.find(a=>a.id===state.ui.corExamId);
@@ -226,8 +265,14 @@ window.exImportarPaquete=()=>{
   const inp=document.createElement("input"); inp.type="file"; inp.accept=".json,application/json";
   inp.onchange=async()=>{
     const f=inp.files&&inp.files[0]; if(!f) return;
-    let p; try{ p=JSON.parse(await f.text()); }catch(e){ mostrarAviso("El archivo no es un JSON válido."); return; }
-    if(!p||p.tipo!=="paquete-examen"||!Array.isArray(p.rubrica)){ mostrarAviso("Este archivo no es un paquete de examen."); return; }
+    let p; try{ p=await exLeerJson(f); }catch(e){ mostrarAviso(e&&e.message==="grande"?"El archivo es demasiado grande.":"El archivo no es un JSON válido."); return; }
+    // Un diseño suelto (.examen.json): examen nuevo con ese diseño y una rúbrica inicial (luego «Importar a la rúbrica →»).
+    let soloDiseno=false;
+    if(p&&p.tipo!=="paquete-examen"){
+      const ex=exDisenoDeArchivo(p);
+      if(ex){ soloDiseno=true; p={tipo:"paquete-examen",nombre:String(ex.name||"").trim().slice(0,120)||"Examen importado",rubrica:[{id:uid(),title:"Apartado 1",items:[{id:uid(),label:"",max:10,desc:[],links:[]}]}],disenos:{general:ex}}; }
+    }
+    if(!p||p.tipo!=="paquete-examen"||!Array.isArray(p.rubrica)){ mostrarAviso("Este archivo no es un paquete de examen ni un diseño de examen (.examen.json)."); return; }
     const grupo=grupoActual(); if(!grupo) return;
     let sinVinculos=false;
     if(p.catalogoKey && p.catalogoKey!==grupo.catalogoKey){
@@ -262,6 +307,7 @@ window.exImportarPaquete=()=>{
     }catch(e){ mostrarAviso("El examen se ha creado, pero no se han podido guardar los diseños del paquete."); }
     state.ui.corExamId=act.id; state.ui.corTab=d.general?"diseno":"editor"; state.ui.corVarId=""; state.ui.corModelo="";
     save(); render();
+    if(soloDiseno){ mostrarToast("✓ Examen creado con el diseño del archivo · pulsa «Importar a la rúbrica →» para hacer su rúbrica"); return; }
     mostrarToast("✓ Paquete importado"+(sinVinculos?" · sin vínculos a criterios":"")+(vs.length?` · ${vs.length} examen${vs.length===1?"":"es"} alternativo${vs.length===1?"":"s"} (asigna de nuevo su alumnado)`:""));
   };
   inp.click();
@@ -378,7 +424,7 @@ window.exAyuda=()=>exModal(`<h2 style="font-size:16.5px;margin-bottom:8px">❔ C
     <li><b>Corregir.</b> Por alumno/a, o con «↕ Por pregunta» una pregunta de todo el grupo. Cada ítem muestra su enunciado y admite un comentario que sale en la hoja impresa. «📈 Análisis» resume el acierto por pregunta y criterio. La nota pasa sola a Calificar.</li>
     <li><b>Modelos A, B y C.</b> «+ Modelo B» (y luego «+ Modelo C») es el mismo examen con las preguntas en otro orden, para repartirlo el día del examen y evitar la copia. Se genera solo a partir del general, comparte la rúbrica y, al corregir, sale en el orden de cada modelo. Quién hace cada modelo se reparte en 🖊️ Corregir.</li>
     <li><b>Examen alternativo.</b> «+ Examen alternativo» crea un examen con otras preguntas y su propia rúbrica, dentro de este mismo examen: para quien <i>no vino el día del examen</i> (tipo «Otro día», con su fecha) o para el alumnado NESE (tipo «Adaptado»). Puede empezar como copia del general o en blanco. Su nota cuenta en este examen y aparece en la misma lista de corrección.</li>
-    <li><b>Reutilizar.</b> «💾 Plantilla de la Programación» sirve el diseño a otros grupos de la misma actividad. «📦 Exportar paquete» guarda examen, rúbrica y adaptaciones en un archivo; en «Nuevo examen» → «📥 Importar paquete» lo recuperas en otro grupo o curso (hay que reasignar el alumnado NESE).</li>
+    <li><b>Reutilizar.</b> «💾 Plantilla de la Programación» sirve el diseño a otros grupos de la misma actividad. «📦 Exportar paquete» guarda examen, rúbrica y adaptaciones en un archivo; en «Nuevo examen» → «📥 Importar paquete o diseño» lo recuperas en otro grupo o curso (hay que reasignar el alumnado NESE). Un diseño suelto (el .examen.json de «Guardar archivo» del editor) se abre en el examen con «📥 Abrir diseño (.json)» (el anterior queda en «Versiones» del editor) o crea un examen nuevo desde «Importar paquete o diseño».</li>
   </ol>
   <p style="font-size:13px;margin:0 0 10px"><b>PDF.</b> «Exportar PDF» abre la vista previa de impresión del Cuaderno; elige «Guardar como PDF», márgenes «Ninguno» y escala 100 %. Lora e Inter funcionan sin conexión; las demás fuentes del editor necesitan internet (sin conexión se sustituyen por otra parecida).</p>
   <div class="alert-box" style="font-size:12.5px"><b>Seguridad.</b> Los diseños se guardan en una base propia del navegador, no en las copias automáticas 🛟. «Exportar copia» (normal o cifrada) sí los incluye: hazla con regularidad. Además hay una copia automática diaria de los diseños. Las «Versiones» del editor son solo un historial de este dispositivo.</div>
@@ -433,6 +479,7 @@ function renderCorDiseno(grupo){
     <button class="ghost" style="border:1px solid var(--line)" title="Qué criterios evalúa el examen y con qué peso" onclick="exCobertura()">📊 Cobertura</button>
     <button class="ghost" style="border:1px solid var(--line)" title="Ocupa toda la pantalla con el editor (útil en el iPad)" onclick="exPantallaCompleta(true)">⛶ Pantalla completa</button>
     <button class="ghost" style="border:1px solid var(--line)" title="Descarga examen, rúbrica, exámenes alternativos y modelos para reutilizarlos en otro grupo o curso (sin alumnado ni notas)" onclick="exExportarPaquete()">📦 Exportar paquete</button>
+    ${exModeloViendo(act)?"":`<button class="ghost" style="border:1px solid var(--line)" title="Carga en este examen un diseño guardado con «Guardar archivo» del editor (.examen.json) o el de un paquete; el actual queda en «Versiones» del editor" onclick="exAbrirDiseno()">📥 Abrir diseño (.json)</button>`}
     <span id="exEstado" style="font-size:12.5px;color:var(--mut)">Cargando editor…</span>${exAvisoCopia()}</div>
     ${exModeloViendo(act)?`<p class="sub" style="margin:8px 0 0">El <strong>modelo ${exModeloViendo(act)}</strong> se genera a partir del examen general: aquí solo cuenta el <strong>orden</strong> de las preguntas (arrástralas o «🔀 Mezclar de nuevo»). El texto, los puntos y el formato se cambian en «Examen general» y el modelo los sigue solo. Reparte quién hace cada modelo en 🖊️ Corregir.</p>`:""}
     ${cxVarEditando(act)?`<p class="sub" style="margin:8px 0 0">${cxVarEditando(act).tipo==="ausencia"?"📅 <strong>Examen alternativo (otro día)</strong>":"🧩 <strong>Examen adaptado (NESE)</strong>"}: sus preguntas son independientes del general y se corrige con su propia rúbrica (pestaña 📋 Rúbrica, donde también marcas qué alumnado lo hace). Al terminar, «Importar a la rúbrica →».</p>`:""}</div>

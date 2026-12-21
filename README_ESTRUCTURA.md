@@ -147,7 +147,7 @@ Los bloques de HTML que había entre los scripts (ventanas de historial, asisten
 ## Pruebas (`tests/`)
 
 - `tests/calculo-notas.html`: más de 30 casos del motor de notas, calculados a mano. Se abre en el navegador.
-- `tests/navegador/`: 68 pruebas que abren la app en Chromium y la usan como una persona (Tutoría, apóstrofos,
+- `tests/navegador/`: 70 pruebas que abren la app en Chromium y la usan como una persona (Tutoría, apóstrofos,
   importaciones, dos ventanas, versión del curso, sin conexión, almacenamiento lleno, copia en carpeta, texto hostil,
   curso nuevo, modo proyector, PIN, accesibilidad y contraste, actualización…).
 - `tests/version/`: huella de la versión (`npm run sellar`) y su comprobación.
@@ -209,6 +209,14 @@ Los bloques de HTML que había entre los scripts (ventanas de historial, asisten
   29 pantallas revisadas con axe-core (WCAG 2 A/AA) no dan ningún error (no se ha revisado el contraste de color).
 
 ## Cambios recientes
+
+### Cuaderno · abrir un diseño de examen desde un .json (diciembre de 2026)
+
+- `js/corrector/editor-examenes.js`: `exDisenoDeArchivo` (lee el `.examen.json` de «Guardar archivo» del editor —
+  `{app:"editor-de-examenes", exam}`—, un examen suelto o el general de un paquete) y `exAbrirDiseno` («📥 Abrir diseño
+  (.json)» en la pestaña Diseño, salvo en los modelos B/C): confirma, guarda el diseño actual como versión del editor
+  (`createRecoverySnapshot`, mismo id del examen), lo carga con `__ee.cargar` y lo guarda (`__eeOnSave`). «📥 Importar
+  paquete o diseño» (`exImportarPaquete`) admite también un diseño suelto: crea el examen con una rúbrica inicial.
 
 ### Cuaderno · informe del plan NESE más completo (diciembre de 2026)
 
