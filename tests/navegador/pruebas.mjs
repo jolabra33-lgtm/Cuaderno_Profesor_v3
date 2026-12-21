@@ -1610,6 +1610,56 @@ export const PRUEBAS = [
     t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
   } },
 
+  { nombre: 'abrir-diseno', descripcion: 'Diseño de examen desde un .json: «Abrir diseño» en el examen (con confirmación, guardado y copia del anterior en Versiones) y «Importar paquete o diseño» crea un examen nuevo; archivos que no valen', async fn(t) {
+    const fs = await import('node:fs/promises'), os = await import('node:os'), path = await import('node:path');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'diseno-'));
+    const p = await nuevaPagina(t.contexto);
+    await cuadernoConGrupo(p, t.url);
+    // Examen con su diseño inicial en el editor.
+    const exArchivo = await p.evaluate(async () => { _mostrarBienvenida = false; const g = state.grupos[0];
+      g.actividades = [{ id: 'e1', nombre: 'Examen 1', tipo: TIPOS[0], trimestre: 0, bloqueId: g.bloques[0].id, esExamen: true, criterios: [], rubrica: [{ id: 's1', title: 'Apartado 1', items: [{ id: 'i1', label: '', max: 10, desc: [], links: [] }] }] }];
+      state.ui.appMode = 'corrector'; state.ui.grupoId = g.id; state.ui.corExamId = 'e1'; state.ui.corTab = 'diseno'; save(); render();
+      await new Promise(r => setTimeout(r, 1800));
+      const w = document.getElementById('exFrame').contentWindow, ex = JSON.parse(JSON.stringify(w.__ee.get()));
+      // El archivo: otro examen con dos preguntas (como lo guarda «Guardar archivo» del editor).
+      ex.name = 'Examen del archivo';
+      ex.body = ex.body.filter(n => n.type === 'title').concat([{ id: 'q1', type: 'question', title: '', text: 'Pregunta del archivo', points: '6', children: [] }, { id: 'q2', type: 'question', title: '', text: 'Otra pregunta', points: '4', children: [] }]);
+      return { app: 'editor-de-examenes', v: 1, exam: ex }; });
+    const ruta = path.join(dir, 'examen-del-archivo.examen.json');
+    await fs.writeFile(ruta, JSON.stringify(exArchivo));
+    const antes = await p.evaluate(() => document.getElementById('exFrame').contentWindow.__ee.get().id);
+    // 📥 Abrir diseño (.json)
+    let [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#tabContent button:has-text("Abrir diseño (.json)")')]);
+    await fc.setFiles(ruta); await esperar(300);
+    t.ok(/Se sustituirá el diseño de «Examen 1»/.test(await p.textContent('.dlg-box')), 'pide confirmación antes de sustituir el diseño');
+    await p.click('.dlg-box button:has-text("Abrir diseño")'); await esperar(1200);
+    const r = await p.evaluate(async idAntes => { const w = document.getElementById('exFrame').contentWindow, ex = w.__ee.get(), guardado = (await exGet('e1')).exam;
+      const vers = (await w.eeDbAll('versions')).filter(v => v.examId === idAntes).map(v => v.reason);
+      return { nombre: ex.name, preg: ex.body.filter(n => n.type === 'question').map(n => n.text), guardado: guardado.body.filter(n => n.type === 'question').length, mismoId: ex.id === idAntes, vers }; }, antes);
+    t.ok(r.nombre === 'Examen del archivo' && JSON.stringify(r.preg) === JSON.stringify(['Pregunta del archivo', 'Otra pregunta']), 'el editor muestra el diseño del archivo', JSON.stringify(r));
+    t.ok(r.guardado === 2, 'y queda guardado como diseño del examen', JSON.stringify(r));
+    t.ok(r.mismoId && r.vers.includes('Copia antes de abrir un diseño'), 'el diseño anterior queda en «Versiones» del editor', JSON.stringify(r.vers));
+    await p.click('#tabContent button:has-text("Importar a la rúbrica")'); await esperar(400);
+    if (await p.locator('.dlg-box button:has-text("Importar")').count()) { await p.click('.dlg-box button:has-text("Importar")'); await esperar(600); }
+    t.ok(await p.evaluate(() => cxItemsFlat(state.grupos[0].actividades[0].rubrica).map(i => i.max).join() === '6,4'), 'con «Importar a la rúbrica» la rúbrica sigue al diseño abierto');
+    // Un archivo que no es un diseño.
+    const malo = path.join(dir, 'otra-cosa.json'); await fs.writeFile(malo, JSON.stringify({ hola: 1 }));
+    await p.evaluate(() => { state.ui.corTab = 'diseno'; save(); render(); }); await esperar(1800);
+    [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#tabContent button:has-text("Abrir diseño (.json)")')]);
+    await fc.setFiles(malo); await esperar(300);
+    t.ok(/no es un diseño de examen/.test(await p.textContent('.dlg-box')), 'un archivo que no es un diseño se avisa y no cambia nada');
+    await p.click('#dlgOk'); await esperar(100);
+    // «Importar paquete o diseño» con el .examen.json: examen nuevo con ese diseño.
+    await p.evaluate(() => { state.ui.corTab = 'crear'; save(); render(); }); await esperar(300);
+    [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#tabContent button:has-text("Importar paquete o diseño")')]);
+    await fc.setFiles(ruta); await esperar(1500);
+    const n = await p.evaluate(async () => { const g = state.grupos[0], a = g.actividades.find(x => x.id !== 'e1'); const d = a && await exGet(a.id);
+      return a && { nombre: a.nombre, esExamen: a.esExamen, preg: d && d.exam.body.filter(x => x.type === 'question').length, tab: state.ui.corTab }; });
+    t.ok(n && n.nombre === 'Examen del archivo' && n.esExamen && n.preg === 2 && n.tab === 'diseno', '«Importar paquete o diseño» crea un examen nuevo con el diseño del archivo', JSON.stringify(n));
+    t.ok(!p.errores.length, 'sin errores de JavaScript', p.errores.join('; '));
+    await fs.rm(dir, { recursive: true, force: true });
+  } },
+
   { nombre: 'modelo-b', descripcion: 'Modelo B: sigue al general, reparto A/B, rúbrica en el orden del B y enlace de una rúbrica hecha a mano', async fn(t) {
     const p = await nuevaPagina(t.contexto);
     await cuadernoConGrupo(p, t.url, ['Alfa, Ana', 'Beta, Bruno', 'Gamma, Gema', 'Delta, Dani'].length ? { nombres: ['Alfa, Ana', 'Beta, Bruno', 'Gamma, Gema', 'Delta, Dani'] } : {});

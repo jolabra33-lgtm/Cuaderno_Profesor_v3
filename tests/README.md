@@ -67,6 +67,7 @@ Abren la app en un Chromium sin ventana y comprueban que funciona de verdad:
 | `rubricas-json` | Rúbricas en JSON: importar la de ejemplo de `rubricas/`, crear el examen con ella, editarla, exportarla, reimportarla en el editor y con nombre repetido, exportar todas, archivos que no valen, texto hostil y recarga |
 | `evaluacion-actividad` | Evaluación de cada actividad: aviso y «Mover» en Calificar vacío, selector en Actividades, formulario y Corrector, «Dejarla así», lo traído de la Programación va a la evaluación de su SdA, las notas van con ella |
 | `nese-informe` | Informe del plan NESE: columnas de competencia específica y competencias clave, leyenda de las competencias clave, índice solo con lo que sale, informe final con 1T/2T/3T y A4 apaisado |
+| `abrir-diseno` | «📥 Abrir diseño (.json)» en el Diseño (confirmación, guardado, copia del anterior en Versiones, rúbrica con «Importar a la rúbrica»), archivo que no es un diseño, e «Importar paquete o diseño» con un .examen.json crea un examen nuevo |
 | `corregir-desplegable` | Corregir: puntuación de cada ítem en un desplegable (que crea su lista al ir a usarse: ratón, dedo o teclado) y «No presentado» |
 | `rubrica-resumida` | Imprimir la rúbrica resumida |
 | `rubrica-niveles` | Rúbrica por niveles de logro: crear, corregir pinchando casillas, afinar, cambiar valores y pesos, imprimir, por categoría, plantillas, cambio de tipo y accesibilidad |

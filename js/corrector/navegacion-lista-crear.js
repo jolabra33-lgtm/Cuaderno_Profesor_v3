@@ -175,7 +175,7 @@ function renderCorCrear(grupo){
   if(!f.bloqueId) f.bloqueId=grupo.bloques[0]?.id||"";
   const plantillas=state.plantillasRubrica||[];
   c.innerHTML=`<div class="card">
-    <div class="flex" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2>Nuevo examen</h2><button class="ghost" style="border:1px solid var(--line)" title="Crear el examen a partir de un paquete exportado (examen + rúbrica + variantes)" onclick="exImportarPaquete()">📥 Importar paquete</button></div>
+    <div class="flex" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2>Nuevo examen</h2><button class="ghost" style="border:1px solid var(--line)" title="Crear el examen a partir de un paquete exportado (examen + rúbrica + variantes) o de un diseño guardado con «Guardar archivo» del editor (.examen.json)" onclick="exImportarPaquete()">📥 Importar paquete o diseño</button></div>
     <p class="sub">Se crea en ${TRIMESTRES[state.ui.trim]}. Después diseñas la rúbrica y vinculas cada ítem a los criterios que trabaja.</p>
     <div class="grid" style="max-width:640px">
       <input class="in" id="cxfNombre" placeholder="Nombre del examen o trabajo" aria-label="Nombre del examen o trabajo" value="${esc(f.nombre)}">
